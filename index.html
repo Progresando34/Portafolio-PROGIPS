@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#639a33">
+  <title>PORTAFOLIO PROGIPS | Administración</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="module" src="js/admin.js"></script>
+</head>
+<body>
+  <section id="login-panel" class="login-screen">
+    <div class="login-brand">
+      <a class="brand brand-light" href="index.html">
+        <span class="brand-mark">P</span>
+        <span>PORTAFOLIO PROGIPS<small>BY PROGRESANDO EN SALUD</small></span>
+      </a>
+      <div class="login-promise">
+        <span class="eyebrow">GESTIÓN COMERCIAL</span>
+        <h1>Tu portafolio,<br>en un solo lugar.</h1>
+        <p>Administra tarifas, organiza servicios y comparte información actualizada con tus clientes.</p>
+        <span class="login-accent" aria-hidden="true"></span>
+      </div>
+      <p class="login-footnote">Plataforma institucional · Progresando en Salud</p>
+    </div>
+    <div class="login-side">
+      <div class="login-card">
+        <span class="eyebrow">BIENVENIDO</span>
+        <h2>Inicia sesión</h2>
+        <p class="muted">Ingresa con tu cuenta de Firebase Authentication.</p>
+        <form id="login-form" class="stack">
+          <label>Correo electrónico<input name="email" type="email" autocomplete="username" placeholder="nombre@empresa.com" required></label>
+          <label>Contraseña<div class="password-field"><input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Tu contraseña" required><button id="toggle-password" class="password-toggle" type="button" aria-label="Mostrar contraseña" aria-pressed="false" aria-controls="login-password"></button></div></label>
+          <button class="button button-primary button-wide" type="submit">Entrar al panel <span aria-hidden="true">→</span></button>
+        </form>
+        <button id="reset-password" class="link-button" type="button">¿Olvidaste tu contraseña?</button>
+        <p id="login-message" class="login-message" role="status" aria-live="polite"></p>
+        <div class="login-security"><span class="security-dot"></span> Acceso protegido por Firebase Authentication</div>
+      </div>
+    </div>
+  </section>
+
+  <div id="app-panel" class="app-shell hidden">
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-head">
+        <a class="brand" href="index.html">
+          <span class="brand-mark">P</span>
+          <span class="brand-copy">PORTAFOLIO<small>PROGIPS</small></span>
+        </a>
+        <button id="sidebar-toggle" class="icon-button sidebar-collapse" type="button" aria-label="Contraer menú" title="Contraer menú">‹</button>
+      </div>
+      <div class="workspace-label">ESPACIO DE TRABAJO</div>
+      <nav class="sidebar-nav" aria-label="Navegación principal">
+        <button class="nav-link active" type="button" data-nav="dashboard" title="Resumen"><span class="nav-symbol" data-icon-svg="grid"></span><span class="nav-label">Resumen</span></button>
+        <button class="nav-link" type="button" data-nav="sites" title="Sedes"><span class="nav-symbol" data-icon-svg="building"></span><span class="nav-label">Sedes</span></button>
+        <button class="nav-link" type="button" data-nav="ipc" title="Ajuste de tarifas"><span class="nav-symbol" data-icon-svg="activity"></span><span class="nav-label">Ajuste de tarifas</span></button>
+        <button class="nav-link" type="button" data-nav="history" title="Versiones"><span class="nav-symbol" data-icon-svg="clock"></span><span class="nav-label">Versiones</span></button>
+      </nav>
+      <div class="sidebar-divider"></div>
+      <div class="workspace-label">PORTAFOLIO</div>
+      <p class="sidebar-hint">Crea y organiza las tarifas comerciales de cada sede.</p>
+      <button id="sidebar-new-portfolio" class="sidebar-create" type="button"><span>＋</span> Nuevo portafolio</button>
+      <div class="sidebar-bottom">
+        <span class="institution-mark">P</span>
+        <span class="sidebar-bottom-label">Progresando en Salud</span>
+      </div>
+    </aside>
+    <button id="sidebar-overlay" class="sidebar-overlay" type="button" aria-label="Cerrar menú"></button>
+
+    <main class="app-main">
+      <header id="account-bar" class="app-topbar">
+        <div class="topbar-left">
+          <button id="mobile-menu-toggle" class="icon-button mobile-menu-toggle" type="button" aria-label="Abrir menú"><span data-icon-svg="list"></span></button>
+          <div class="breadcrumb"><span>PORTAFOLIO PROGIPS</span><b id="page-breadcrumb">Resumen</b></div>
+        </div>
+        <div class="topbar-account">
+          <div class="activity-center">
+            <button id="activity-toggle" class="activity-toggle" type="button" aria-label="Cambios recientes" aria-expanded="false" aria-controls="activity-panel">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+              <span id="activity-badge" class="activity-badge hidden"></span>
+            </button>
+            <section id="activity-panel" class="activity-panel hidden" aria-label="Cambios recientes">
+              <header class="activity-panel-heading"><div><strong>Actividad global</strong><small>Guardados y publicaciones recientes</small></div><button id="activity-close" class="icon-button" type="button" aria-label="Cerrar actividad">×</button></header>
+              <div id="activity-list" class="activity-list" aria-live="polite"></div>
+            </section>
+          </div>
+          <span id="account-avatar" class="account-avatar">P</span>
+          <span id="account-email" class="account-email"></span>
+          <button id="logout-button" class="button button-quiet" type="button">Cerrar sesión</button>
+        </div>
+      </header>
+
+      <div id="app-message" class="toast hidden" role="status" aria-live="polite"></div>
+
+      <section id="dashboard-view" class="app-view page-content">
+        <div class="welcome-row">
+          <div><span class="eyebrow">TU ESPACIO DE TRABAJO</span><h1>Portafolio comercial</h1><p class="page-description">Gestiona tarifas, servicios y publicaciones desde un panel claro y organizado.</p></div>
+          <div class="dashboard-actions"><a class="button button-secondary" href="opcion.html" target="_blank" rel="noopener noreferrer">Guía comercial por sede</a><button id="copy-commercial-guide-link" class="button button-secondary" type="button">Copiar enlace de la guía</button><button id="new-portfolio" class="button button-primary" type="button"><span>＋</span> Crear portafolio</button></div>
+        </div>
+        <div class="stat-grid">
+          <article class="stat-card"><span class="stat-label">Total portafolio</span><strong id="stat-total">0</strong><span class="stat-caption">En tu espacio de trabajo</span><span class="stat-glyph green" data-icon-svg="folder"></span></article>
+          <article class="stat-card"><span class="stat-label">Publicados</span><strong id="stat-published">0</strong><span class="stat-caption">Disponibles para compartir</span><span class="stat-glyph blue" data-icon-svg="activity"></span></article>
+          <article class="stat-card"><span class="stat-label">Borradores</span><strong id="stat-drafts">0</strong><span class="stat-caption">Pendientes de publicación</span><span class="stat-glyph amber" data-icon-svg="list"></span></article>
+        </div>
+        <div class="list-heading">
+          <div><span class="eyebrow">BIBLIOTECA</span><h2>Tu portafolio</h2><p class="muted">Selecciona uno para editar su contenido y sus tarifas.</p></div>
+          <label class="search-box"><svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg><input id="portfolio-search" type="search" placeholder="Buscar por nombre, sede o categoría"></label>
+        </div>
+        <div id="portfolio-list" class="portfolio-grid"></div>
+        <div id="dashboard-empty" class="empty-card hidden"><span class="empty-illustration" data-icon-svg="folder"></span><h3>Aún no hay portafolio</h3><p>Empieza creando uno para organizar los servicios y tarifas de una sede.</p><button class="button button-primary" type="button" data-create-portfolio>Crear mi primer portafolio</button></div>
+      </section>
+
+      <section id="sites-view" class="app-view page-content hidden">
+        <div class="welcome-row">
+          <div><span class="eyebrow">CONFIGURACIÓN</span><h1>Gestionar sedes</h1><p class="page-description">Crea las opciones disponibles al crear o editar un portafolio.</p></div>
+        </div>
+        <section class="editor-panel sites-panel">
+          <div class="panel-intro"><div><span class="eyebrow">CATÁLOGO DE SEDES</span><h2>Agregar una sede</h2><p class="muted">Las sedes guardadas aparecerán como opciones en la información general del portafolio.</p></div></div>
+          <form id="site-form" class="site-form">
+            <label for="site-name">Nombre de la sede<input id="site-name" name="name" required maxlength="80" placeholder="Ej. Cúcuta"></label>
+            <label for="site-guide-file">Guía asociada<select id="site-guide-file" name="guideFile"><option value="">Sin guía</option><option value="cucuta.html">Guía de Cúcuta</option><option value="ocana.html">Guía de Ocaña</option></select></label>
+            <button class="button button-primary" type="submit">Agregar sede</button>
+          </form>
+          <div id="sites-list" class="sites-list"></div>
+          <div id="sites-empty" class="empty-card hidden"><h3>Aún no hay sedes configuradas</h3><p>Agrega una sede para poder seleccionarla en los portafolio.</p></div>
+        </section>
+      </section>
+
+      <section id="editor-view" class="app-view page-content hidden">
+        <div class="editor-page-heading">
+          <div class="editor-title-group">
+            <button id="back-to-dashboard" class="back-link" type="button"><span aria-hidden="true">←</span> Todos los portafolio</button>
+            <span class="eyebrow">EDITOR DE PORTAFOLIO</span>
+            <h1 id="editor-title">Nuevo portafolio</h1>
+            <p id="editor-subtitle" class="page-description">Configura la información y organiza el contenido por secciones.</p>
+          </div>
+          <div id="editor-actions" class="editor-actions hidden">
+            <button id="copy-link" class="button button-secondary" type="button">Copiar enlace</button>
+            <a id="open-public-link" class="button button-secondary hidden" href="#" target="_blank" rel="noopener noreferrer">Ver página pública</a>
+            <button id="publish-button" class="button button-primary" type="button">Publicar versión</button>
+          </div>
+        </div>
+        <div id="editor-empty" class="empty-card hidden"><h3>Selecciona un portafolio</h3><p>Elige uno de la biblioteca para editar sus datos.</p></div>
+        <form id="portfolio-form" class="editor-form hidden">
+          <input name="id" type="hidden">
+          <div class="editor-tabs" role="tablist" aria-label="Secciones del editor">
+            <button class="editor-tab active" type="button" role="tab" data-editor-tab="details">Información general</button>
+            <button class="editor-tab" type="button" role="tab" data-editor-tab="content">Contenido</button>
+            <button class="editor-tab" type="button" role="tab" data-editor-tab="pricing">Tarifas e IPC</button>
+            <button class="editor-tab" type="button" role="tab" data-editor-tab="history">Versiones</button>
+          </div>
+          <section class="editor-panel" data-editor-panel="details">
+            <div class="panel-intro"><div><span class="eyebrow">IDENTIDAD Y VIGENCIA</span><h2>Información del portafolio</h2><p class="muted">Estos datos identifican el portafolio y se muestran a tus clientes.</p></div><span class="panel-step">01</span></div>
+            <div id="public-link-panel" class="public-link-panel hidden">
+              <div><strong>Enlace público permanente</strong><p>El enlace no contiene fecha de vencimiento. Sigue disponible mientras este proyecto Firebase y el portafolio publicado se mantengan activos.</p></div>
+              <input id="public-url" type="url" readonly aria-label="Enlace público permanente">
+            </div>
+            <div class="form-grid">
+              <label>Nombre del portafolio<input name="name" required maxlength="120" placeholder="Ej. Tarifas IPS Cúcuta"></label>
+              <div class="site-field"><label>Sede<select name="site" id="portfolio-site" required><option value="" disabled selected>Selecciona una sede</option></select></label><button id="manage-sites-from-form" class="link-button site-manage-link" type="button">Gestionar sedes</button></div>
+              <label>Categoría / tipo de cliente<input name="category" required maxlength="80" placeholder="IPS, Particular, Alianza..."></label>
+              <label>Año de vigencia<input name="year" type="number" min="2000" max="2200" required></label>
+              <label>Color de identidad<span class="color-field"><input name="color" type="color" value="#639a33"><span>Color principal del portafolio</span></span></label>
+              <label class="include-guide-option"><span>Guía comercial</span><span class="checkbox-field"><input name="includeGuide" id="include-commercial-guide" type="checkbox" checked><span>Incluir opción para abrir la guía comercial en el enlace público</span></span></label>
+              <label class="span-two">Descripción<textarea name="description" rows="3" maxlength="500" placeholder="Describe brevemente el alcance de esta tarifa"></textarea></label>
+              <label class="span-two">Enlace público permanente<input name="slug" readonly placeholder="Se asigna al guardar el portafolio"></label>
+            </div>
+          </section>
+          <section class="editor-panel hidden" data-editor-panel="content">
+            <div class="panel-intro"><div><span class="eyebrow">ESTRUCTURA</span><h2>Secciones y elementos</h2><p class="muted">Organiza servicios, paquetes y exámenes con la estructura que necesite esta sede.</p></div><button id="add-section" class="button button-secondary" type="button"><span>＋</span> Nueva sección</button></div>
+            <div id="sections-container" class="sections-container"></div>
+            <div id="sections-empty" class="empty-card hidden"><span class="empty-illustration">▦</span><h3>Diseña la estructura de tu portafolio</h3><p>Agrega una sección y luego incluye servicios, paquetes o exámenes.</p><button class="button button-secondary" type="button" data-create-section>Crear primera sección</button></div>
+          </section>
+          <section class="editor-panel hidden" data-editor-panel="pricing">
+            <div class="panel-intro"><div><span class="eyebrow">CONFIGURACIÓN DE PRECIOS</span><h2>Tarifas e IPC</h2><p class="muted">Revisa las tarifas registradas y calcula ajustes antes de aplicarlos.</p></div><span class="panel-step">03</span></div>
+            <div id="tools-panel" class="ipc-card">
+              <div class="ipc-card-title"><span class="ipc-mark">%</span><div><h3>Aplicar ajuste IPC</h3><p class="muted">Solo se ajustan valores numéricos. Los campos vacíos y N/A no se modifican.</p></div></div>
+              <div id="ipc-form" class="ipc-form">
+                <label>Porcentaje (%)<input id="ipc-percentage" type="number" step="0.01" placeholder="Ej. 9.28"></label>
+                <label>Año<input id="ipc-year" type="number" min="2000" max="2200"></label>
+                <label>Período<input id="ipc-period" type="text" placeholder="Ej. Anual"></label>
+                <button id="apply-ipc" class="button button-primary" type="button">Previsualizar ajuste</button>
+              </div>
+              <div id="ipc-preview" class="ipc-preview hidden" aria-live="polite"></div>
+            </div>
+          </section>
+          <section id="versions-panel" class="editor-panel hidden" data-editor-panel="history">
+            <div class="panel-intro"><div><span class="eyebrow">REGISTRO DE CAMBIOS</span><h2>Historial de versiones</h2><p class="muted">Guardar borrador conserva la edición actual; publicar crea una copia independiente y muestra qué cambió frente a la versión anterior.</p></div><span class="panel-step">04</span></div>
+            <div id="versions-list" class="versions-list"></div>
+          </section>
+          <div class="editor-savebar"><span id="save-status" class="muted">Los cambios se guardan como borrador hasta publicarlos.</span><button class="button button-primary" type="submit">Guardar borrador</button></div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="section-dialog" class="modal">
+    <form id="section-form" class="modal-card">
+      <div class="modal-heading"><div><span class="eyebrow">ESTRUCTURA DEL PORTAFOLIO</span><h2 id="section-dialog-title">Nueva sección</h2></div><button class="icon-button" type="button" data-close-dialog="section-dialog" aria-label="Cerrar">×</button></div>
+      <input name="id" type="hidden">
+      <label>Nombre de la sección<input name="name" maxlength="70" required placeholder="Ej. Servicios de laboratorio"></label>
+      <fieldset class="icon-picker-field"><legend>Elige un icono</legend><input id="icon-search" class="icon-search" type="search" placeholder="Buscar por nombre, por ejemplo laboratorio"><div id="icon-picker" class="icon-picker"></div></fieldset>
+      <div class="modal-actions"><button class="button button-quiet" type="button" data-close-dialog="section-dialog">Cancelar</button><button class="button button-primary" type="submit">Guardar sección</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="item-dialog" class="modal">
+    <form id="item-form" class="modal-card modal-card-wide">
+      <div class="modal-heading"><div><span class="eyebrow">CONTENIDO DEL PORTAFOLIO</span><h2 id="item-dialog-title">Nuevo elemento</h2><p class="muted">Completa la información y asigna las tarifas correspondientes.</p></div><button class="icon-button" type="button" data-close-dialog="item-dialog" aria-label="Cerrar">×</button></div>
+      <input name="id" type="hidden">
+      <div class="form-grid">
+        <label>Sección<select name="section" id="item-section" required></select></label>
+        <label>Nombre<input name="name" maxlength="160" required placeholder="Nombre del servicio, paquete o examen"></label>
+        <label class="span-two">Descripción<textarea name="description" rows="2" placeholder="Descripción opcional"></textarea></label>
+        <label class="span-two">Horario e indicaciones<input name="schedule" maxlength="300" placeholder="Días, horas, jornada e indicaciones especiales"></label>
+        <div id="item-prices" class="span-two price-inputs"></div>
+        <input name="extra" type="hidden">
+        <div class="span-two component-toggle-wrap">
+          <label class="toggle-row"><input id="item-has-components" name="hasComponents" type="checkbox"><span><strong>Este servicio incluye una lista o varios componentes</strong><small>Úsalo para paquetes, paneles de exámenes, procedimientos agrupados o servicios con varios pasos.</small></span></label>
+        </div>
+        <div id="components-panel" class="span-two components-panel hidden">
+          <div class="components-heading"><div><h3>Componentes del servicio</h3><p class="field-help">Cada componente puede tener nombre, descripción y horario propios.</p></div><label>Formato<select name="listStyle"><option value="bullet">Viñetas</option><option value="number">Numeración</option></select></label></div>
+          <div id="components-list" class="components-list"></div>
+          <button id="add-component" class="button button-secondary" type="button">＋ Añadir componente</button>
+        </div>
+        <div class="span-two item-ipc-setting"><label class="toggle-row"><input id="item-apply-ipc" name="applyIPC" type="checkbox" checked><span><strong>Incluir este elemento en los ajustes IPC</strong><small>Desmárcalo si el precio debe permanecer sin ese ajuste.</small></span></label></div>
+      </div>
+      <div class="modal-actions"><button class="button button-quiet" type="button" data-close-dialog="item-dialog">Cancelar</button><button class="button button-primary" type="submit">Guardar elemento</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="modal confirm-modal">
+    <form id="confirm-form" class="modal-card">
+      <div class="modal-heading"><div><span class="eyebrow">CONFIRMACIÓN</span><h2 id="confirm-title">Confirmar acción</h2></div><button id="confirm-cancel" class="icon-button" type="button" aria-label="Cancelar">×</button></div>
+      <p id="confirm-message" class="muted"></p>
+      <div class="modal-actions"><button class="button button-quiet" type="button" id="confirm-cancel-secondary">Cancelar</button><button id="confirm-action" class="button button-primary" type="submit">Confirmar</button></div>
+    </form>
+  </dialog>
+
+  <template id="component-row-template">
+    <article class="component-row">
+      <header><strong class="component-row-title">Componente</strong><button class="text-button danger" type="button" data-remove-component>Quitar</button></header>
+      <div class="component-fields">
+        <label>Nombre<input data-component-field="name" maxlength="160" placeholder="Ej. Consulta de valoración"></label>
+        <label>Horario<input data-component-field="schedule" maxlength="300" placeholder="Días u horas, si aplica"></label>
+        <label class="span-two">Descripción<textarea data-component-field="description" rows="2" placeholder="Detalle opcional del componente"></textarea></label>
+      </div>
+    </article>
+  </template>
+</body>
+</html>
