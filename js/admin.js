@@ -12,6 +12,7 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const DEFAULT_PORTFOLIO_COLOR = "#639a33";
 const COMMERCIAL_GUIDES = new Set(["cucuta.html", "ocana.html"]);
+const PORTFOLIO_SITES = ["Cúcuta", "Ocaña"];
 const loginPanel = $("#login-panel");
 const appPanel = $("#app-panel");
 const portfolioForm = $("#portfolio-form");
@@ -31,14 +32,24 @@ let portfolios = [];
 let sites = [];
 let currentData = null;
 let previewedIPC = null;
+let portfolioStatusFilter = "active";
 let toastTimer;
 let confirmationResolver = null;
 let returnToEditorAfterSiteSave = false;
 let selectedSectionIcon = "grid";
 let componentDraft = [];
+let subServiceDraft = [];
+let componentOpenIndex = null;
+let subserviceOpenIndex = null;
+let subcomponentOpenByComponent = new Map();
+let viewingItemIds = null;
+const expandedSectionIds = new Set();
+const filterExpandedSectionIds = new Set();
+const filterCollapsedSectionIds = new Set();
 let unsubscribeActivity = null;
 let activityEntries = [];
 let seenActivityIds = new Set();
+let activityViewedIds = [];
 
 const safe = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -48,6 +59,22 @@ const isAuthenticated = () => currentUser !== null;
 const newId = () => crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 const field = (name) => portfolioForm.elements.namedItem(name);
 const canonicalIcon = (icon) => legacyIcons[icon] || icon || "grid";
+function canonicalPortfolioSite(name) {
+  const normalized = String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es");
+  if (normalized.includes("ocana")) return "Ocaña";
+  if (normalized.includes("cucuta")) return "Cúcuta";
+  return "";
+}
+function editableSitePrices(sitePrices, legacyPrices, legacySite) {
+  const result = Object.fromEntries(PORTFOLIO_SITES.map((site) => [site, {}]));
+  if (sitePrices && typeof sitePrices === "object" && Object.keys(sitePrices).length) {
+    PORTFOLIO_SITES.forEach((site) => { result[site] = { ...(sitePrices[site] || {}) }; });
+  } else {
+    const oldSite = canonicalPortfolioSite(legacySite);
+    if (oldSite) result[oldSite] = { ...(legacyPrices || {}) };
+  }
+  return result;
+}
 function guideFileForSiteName(name) {
   const normalized = String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es");
   if (normalized.includes("cucuta")) return "cucuta.html";
@@ -118,10 +145,22 @@ $("#logout-button").addEventListener("click", () => {
 });
 
 $("#activity-toggle").addEventListener("click", () => {
-  const isOpening = $("#activity-panel").classList.contains("hidden");
-  $("#activity-panel").classList.toggle("hidden", !isOpening);
-  $("#activity-toggle").setAttribute("aria-expanded", String(isOpening));
-  if (isOpening) markActivityAsSeen();
+  const panel = $("#activity-panel");
+  if (panel.matches(":popover-open")) panel.hidePopover();
+  else panel.showPopover();
+});
+$("#activity-panel").addEventListener("toggle", (event) => {
+  const isOpen = event.newState === "open";
+  $("#activity-toggle").setAttribute("aria-expanded", String(isOpen));
+  if (isOpen) {
+    activityViewedIds = activityEntries
+      .filter((entry) => !seenActivityIds.has(entry.id))
+      .slice(0, 5)
+      .map((entry) => entry.id);
+  } else if (activityViewedIds.length) {
+    if (currentUser) markActivityAsSeen(activityViewedIds);
+    activityViewedIds = [];
+  }
 });
 $("#activity-close").addEventListener("click", closeActivityPanel);
 document.addEventListener("click", (event) => {
@@ -132,12 +171,13 @@ document.addEventListener("keydown", (event) => {
 });
 
 function closeActivityPanel() {
-  $("#activity-panel").classList.add("hidden");
+  const panel = $("#activity-panel");
+  if (panel.matches(":popover-open")) panel.hidePopover();
   $("#activity-toggle").setAttribute("aria-expanded", "false");
 }
 
-function markActivityAsSeen() {
-  activityEntries.forEach((entry) => seenActivityIds.add(entry.id));
+function markActivityAsSeen(ids = []) {
+  ids.forEach((id) => seenActivityIds.add(id));
   seenActivityIds = new Set([...seenActivityIds].slice(-100));
   try {
     localStorage.setItem(`comportal-activity-seen-${currentUser.uid}`, JSON.stringify([...seenActivityIds]));
@@ -150,6 +190,7 @@ function markActivityAsSeen() {
 function startActivityFeed() {
   unsubscribeActivity?.();
   activityEntries = [];
+  activityViewedIds = [];
   try {
     const savedIds = JSON.parse(localStorage.getItem(`comportal-activity-seen-${currentUser.uid}`) || "[]");
     seenActivityIds = new Set(Array.isArray(savedIds) ? savedIds.filter((id) => typeof id === "string") : []);
@@ -159,11 +200,10 @@ function startActivityFeed() {
   }
   renderActivityFeed();
   unsubscribeActivity = onSnapshot(
-    query(collection(db, "activity"), orderBy("createdAt", "desc"), limit(30)),
+    query(collection(db, "activity"), orderBy("createdAt", "desc"), limit(100)),
     (snapshot) => {
       activityEntries = snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data() }));
       renderActivityFeed();
-      if (!$("#activity-panel").classList.contains("hidden")) markActivityAsSeen();
     },
     (error) => {
       $("#activity-list").textContent = `No se pudo cargar la actividad: ${friendlyError(error)}`;
@@ -176,6 +216,8 @@ function renderActivityFeed() {
   const holder = $("#activity-list");
   const badge = $("#activity-badge");
   const unseenCount = activityEntries.filter((entry) => !seenActivityIds.has(entry.id)).length;
+  const visibleEntries = activityEntries.filter((entry) => !seenActivityIds.has(entry.id)).slice(0, 5);
+  if ($("#activity-panel").matches(":popover-open")) activityViewedIds = visibleEntries.map((entry) => entry.id);
   badge.classList.toggle("hidden", unseenCount === 0);
   badge.textContent = unseenCount > 99 ? "99+" : String(unseenCount);
   $("#activity-toggle").setAttribute(
@@ -187,7 +229,11 @@ function renderActivityFeed() {
     holder.innerHTML = '<p class="activity-empty">Aún no hay cambios registrados.</p>';
     return;
   }
-  activityEntries.forEach((entry) => {
+  if (!visibleEntries.length) {
+    holder.innerHTML = '<p class="activity-empty">No tienes notificaciones sin revisar.</p>';
+    return;
+  }
+  visibleEntries.forEach((entry) => {
     const card = document.createElement("article");
     card.className = "activity-entry";
     const heading = document.createElement("div");
@@ -203,7 +249,12 @@ function renderActivityFeed() {
     meta.textContent = [entry.site, entry.actorName || entry.actorEmail].filter(Boolean).join(" · ");
     card.append(heading, meta);
     const summary = document.createElement("ul");
-    (entry.changeSummary || []).slice(0, 4).forEach((change) => {
+    const summaryEntries = Array.isArray(entry.changeSummary)
+      ? entry.changeSummary
+      : typeof entry.changeSummary === "string" && entry.changeSummary.trim()
+        ? [entry.changeSummary]
+        : [];
+    summaryEntries.slice(0, 4).forEach((change) => {
       const item = document.createElement("li");
       item.textContent = change;
       summary.append(item);
@@ -220,6 +271,7 @@ onAuthStateChanged(auth, async (user) => {
     unsubscribeActivity = null;
     activityEntries = [];
     seenActivityIds = new Set();
+    activityViewedIds = [];
     renderActivityFeed();
     closeActivityPanel();
     appPanel.classList.add("hidden");
@@ -288,29 +340,43 @@ function renderSiteOptions(selected = "") {
   const select = $("#portfolio-site");
   if (!select) return;
   const knownNames = new Set(sites.map((site) => site.name));
-  const legacyOption = selected && !knownNames.has(selected)
+  const legacyOption = selected && selected !== "Cúcuta y Ocaña" && !knownNames.has(selected)
     ? `<option value="${safe(selected)}">${safe(selected)} (sede guardada)</option>`
     : "";
-  select.innerHTML = `<option value="" disabled>Selecciona una sede</option>${sites.map((site) => `<option value="${safe(site.name)}">${safe(site.name)}</option>`).join("")}${legacyOption}`;
+  const combinedOption = !knownNames.has("Cúcuta y Ocaña")
+    ? '<option value="Cúcuta y Ocaña">Ambas sedes · Cúcuta y Ocaña</option>'
+    : "";
+  select.innerHTML = `<option value="" disabled>Selecciona una sede</option>${sites.map((site) => `<option value="${safe(site.name)}">${safe(site.name)}</option>`).join("")}${combinedOption}${legacyOption}`;
   select.value = selected;
 }
 
 function renderPortfolioList() {
   const holder = $("#portfolio-list");
   const search = $("#portfolio-search").value.trim().toLocaleLowerCase("es");
-  const filtered = portfolios.filter((portfolio) => [
+  const activePortfolios = portfolios.filter((portfolio) => portfolio.isArchived !== true);
+  const archivedPortfolios = portfolios.filter((portfolio) => portfolio.isArchived === true);
+  const statusFiltered = portfolioStatusFilter === "all"
+    ? portfolios
+    : portfolioStatusFilter === "archived"
+      ? archivedPortfolios
+      : activePortfolios;
+  const filtered = statusFiltered.filter((portfolio) => [
     portfolio.name, portfolio.site, portfolio.category, portfolio.year
   ].some((value) => String(value ?? "").toLocaleLowerCase("es").includes(search)));
 
   $("#stat-total").textContent = portfolios.length;
-  $("#stat-published").textContent = portfolios.filter((portfolio) => portfolio.isPublished).length;
-  $("#stat-drafts").textContent = portfolios.filter((portfolio) => !portfolio.isPublished).length;
+  $("#stat-published").textContent = activePortfolios.filter((portfolio) => portfolio.isPublished).length;
+  $("#stat-drafts").textContent = activePortfolios.filter((portfolio) => !portfolio.isPublished).length;
+  $("#portfolio-active-count").textContent = activePortfolios.length;
+  $("#portfolio-archived-count").textContent = archivedPortfolios.length;
   $("#dashboard-empty").classList.toggle("hidden", portfolios.length > 0);
   holder.classList.toggle("hidden", portfolios.length === 0);
   holder.replaceChildren();
 
   if (!filtered.length && portfolios.length) {
-    holder.innerHTML = '<div class="empty-card"><h3>No encontramos coincidencias</h3><p>Prueba con otro nombre, sede o categoría.</p></div>';
+    const emptyTitle = statusFiltered.length ? "No encontramos coincidencias" : portfolioStatusFilter === "archived" ? "No hay portafolios archivados" : "No hay portafolios activos";
+    const emptyMessage = statusFiltered.length ? "Prueba con otro nombre, sede o categoría." : portfolioStatusFilter === "archived" ? "Los portafolios que archives aparecerán aquí y podrás restaurarlos cuando quieras." : "No hay elementos en este filtro. Cambia a «Todos» para revisar la biblioteca completa.";
+    holder.innerHTML = `<div class="empty-card"><h3>${emptyTitle}</h3><p>${emptyMessage}</p></div>`;
     return;
   }
 
@@ -319,7 +385,10 @@ function renderPortfolioList() {
     card.type = "button";
     card.className = "portfolio-card";
     card.style.setProperty("--card-color", isValidColorHex(portfolio.color) ? portfolio.color : DEFAULT_PORTFOLIO_COLOR);
-    card.innerHTML = `<span class="portfolio-card-top"><img class="portfolio-symbol" src="img/LOGOIPS.png" alt=""><span class="status-pill${portfolio.isPublished ? " published" : ""}">${portfolio.isPublished ? "Publicado" : "Borrador"}</span></span><strong class="portfolio-card-name">${safe(portfolio.name || "Sin nombre")}</strong><span class="portfolio-card-description">${safe(portfolio.description || "Sin descripción")}</span><span class="portfolio-card-meta"><span>${safe(portfolio.site || "Sin sede")}</span><span>${safe(portfolio.category || "Sin categoría")}</span><span>${safe(portfolio.year || "")}</span></span>`;
+    const status = portfolio.isArchived === true
+      ? '<span class="status-pill archived">Archivado</span>'
+      : `<span class="status-pill${portfolio.isPublished ? " published" : ""}">${portfolio.isPublished ? "Publicado" : "Borrador"}</span>`;
+    card.innerHTML = `<span class="portfolio-card-top"><img class="portfolio-symbol" src="img/LOGOIPS.png" alt="">${status}</span><strong class="portfolio-card-name">${safe(portfolio.name || "Sin nombre")}</strong><span class="portfolio-card-description">${safe(portfolio.description || "Sin descripción")}</span><span class="portfolio-card-meta"><span>${safe(portfolio.site || "Sin sede")}</span><span>${safe(portfolio.category || "Sin categoría")}</span><span>${safe(portfolio.year || "")}</span></span>`;
     card.addEventListener("click", () => selectPortfolio(portfolio.id));
     holder.append(card);
   });
@@ -327,7 +396,7 @@ function renderPortfolioList() {
 
 function blankPortfolio() {
   return {
-    name: "", description: "", site: "", category: "", year: new Date().getFullYear(),
+    name: "", description: "", site: "Cúcuta y Ocaña", category: "", year: new Date().getFullYear(),
     color: DEFAULT_PORTFOLIO_COLOR, columns: ["Tarifa"], sections: [], slug: "", ipcHistory: [],
     includeGuide: true
   };
@@ -338,7 +407,7 @@ function getPublicUrl(slug = currentData?.slug) {
 }
 
 function updatePublicationControls() {
-  const published = Boolean(currentData?.id && currentData?.isPublished && currentData?.slug);
+  const published = Boolean(currentData?.id && currentData?.isPublished && currentData?.slug && currentData?.isArchived !== true);
   $("#public-link-panel").classList.toggle("hidden", !published);
   $("#copy-link").classList.toggle("hidden", !published);
   $("#open-public-link").classList.toggle("hidden", !published);
@@ -349,6 +418,15 @@ function updatePublicationControls() {
   }
 }
 
+function updateArchiveControl() {
+  const button = $("#archive-portfolio");
+  const archived = currentData?.isArchived === true;
+  button.classList.toggle("hidden", !currentData?.id);
+  button.classList.toggle("is-archived", archived);
+  button.textContent = archived ? "Restaurar portafolio" : "Archivar portafolio";
+  button.setAttribute("aria-label", archived ? "Restaurar portafolio archivado" : "Archivar portafolio");
+}
+
 function selectPortfolio(id) {
   const portfolio = portfolios.find((entry) => entry.id === id);
   if (portfolio) openEditor(portfolio);
@@ -356,20 +434,25 @@ function selectPortfolio(id) {
 
 function openEditor(data) {
   currentData = structuredClone(data);
+  expandedSectionIds.clear();
+  filterExpandedSectionIds.clear();
+  filterCollapsedSectionIds.clear();
+  $("#content-search").value = "";
   previewedIPC = null;
   field("id").value = data.id || "";
-  ["name", "site", "category", "year", "color", "description", "slug"].forEach((key) => {
+  ["name", "site", "category", "year", "color", "description", "slug", "whatsappNumber"].forEach((key) => {
     field(key).value = data[key] ?? "";
   });
   $("#include-commercial-guide").checked = data.includeGuide !== false;
   renderSiteOptions(data.site || "");
-  $("#editor-title").textContent = data.id ? data.name : "Nuevo portafolio";
+  $("#editor-title").textContent = data.id ? (data.name || "Completa la información general") : "Nuevo portafolio";
   $("#editor-subtitle").textContent = data.id
-    ? `${data.site || "Sede pendiente"} · ${data.category || "Categoría pendiente"} · Vigencia ${data.year || new Date().getFullYear()}`
+    ? `${data.site || "Sede pendiente"} · ${data.category || "Categoría pendiente"} · Vigencia ${data.year || new Date().getFullYear()}${data.isArchived === true ? " · ARCHIVADO" : ""}`
     : "Completa los datos generales y organiza el contenido por secciones.";
   $("#editor-actions").classList.toggle("hidden", !data.id);
+  updateArchiveControl();
   updatePublicationControls();
-  $("#publish-button").disabled = !data.id;
+  $("#publish-button").disabled = !data.id || data.isArchived === true;
   $("#portfolio-form").classList.remove("hidden");
   $("#ipc-year").value = new Date().getFullYear();
   $("#ipc-preview").classList.add("hidden");
@@ -397,6 +480,7 @@ function activateEditorTab(tab) {
     const active = button.dataset.editorTab === tab;
     button.classList.toggle("active", active);
     button.setAttribute("aria-selected", String(active));
+    button.tabIndex = active ? 0 : -1;
   });
   $$("[data-editor-panel]").forEach((panel) => panel.classList.toggle("hidden", panel.dataset.editorPanel !== tab));
   const labels = { details: "Información general", content: "Contenido", pricing: "Tarifas e IPC", history: "Versiones" };
@@ -426,6 +510,19 @@ $$("[data-nav]").forEach((button) => button.addEventListener("click", () => {
 }));
 
 $$("[data-editor-tab]").forEach((button) => button.addEventListener("click", () => activateEditorTab(button.dataset.editorTab)));
+$("[role='tablist'][aria-label='Pasos para configurar el portafolio']").addEventListener("keydown", (event) => {
+  const tabs = $$(".editor-tab", event.currentTarget);
+  const currentIndex = tabs.indexOf(document.activeElement);
+  let nextIndex = currentIndex;
+  if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % tabs.length;
+  else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+  else if (event.key === "Home") nextIndex = 0;
+  else if (event.key === "End") nextIndex = tabs.length - 1;
+  else return;
+  event.preventDefault();
+  tabs[nextIndex].focus();
+  activateEditorTab(tabs[nextIndex].dataset.editorTab);
+});
 
 function startNewPortfolio() {
   if (!isAuthenticated()) return;
@@ -437,28 +534,120 @@ $("#sidebar-new-portfolio").addEventListener("click", startNewPortfolio);
 $$("[data-create-portfolio]").forEach((button) => button.addEventListener("click", startNewPortfolio));
 $("#back-to-dashboard").addEventListener("click", () => showView("dashboard"));
 $("#portfolio-search").addEventListener("input", renderPortfolioList);
+$("#portfolio-filters").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-portfolio-filter]");
+  if (!button) return;
+  portfolioStatusFilter = button.dataset.portfolioFilter;
+  $$("[data-portfolio-filter]", $("#portfolio-filters")).forEach((filterButton) => {
+    const selected = filterButton === button;
+    filterButton.classList.toggle("active", selected);
+    filterButton.setAttribute("aria-pressed", String(selected));
+  });
+  renderPortfolioList();
+});
+$("#content-search").addEventListener("input", () => {
+  filterExpandedSectionIds.forEach((id) => expandedSectionIds.delete(id));
+  filterExpandedSectionIds.clear();
+  filterCollapsedSectionIds.clear();
+  renderSections();
+});
+
+function renderItemView(item) {
+  const columns = currentData?.columns?.length ? currentData.columns : ["Tarifa"];
+  const sitePrices = editableSitePrices(item.sitePrices, item.prices, currentData?.site);
+  const sitePanels = PORTFOLIO_SITES.map((site) => {
+    const values = columns.map((column) => {
+      const value = String(sitePrices[site]?.[column] ?? "").trim();
+      return `<div class="item-view-price"><span>${safe(column)}</span><strong>${value ? safe(value) : "Sin precio registrado"}</strong></div>`;
+    }).join("");
+    return `<article class="item-view-site"><h4>${safe(site)}</h4><div class="item-view-price-grid">${values}</div></article>`;
+  }).join("");
+  const components = item.components?.length ? item.components : (item.list || []).map((name) => ({ name }));
+  const componentPanels = components.map((component, index) => {
+    const subcomponents = component.subcomponents || [];
+    const subcomponentList = subcomponents.length
+      ? `<div class="item-view-subcomponents"><strong>Subcomponentes</strong><ul>${subcomponents.map((entry) => `<li>${safe(entry.name || "Sin nombre")}${entry.description ? ` · ${safe(entry.description)}` : ""}${entry.schedule ? `<small>${safe(entry.schedule)}</small>` : ""}</li>`).join("")}</ul></div>`
+      : "";
+    return `<article class="item-view-component"><span class="item-view-level">COMPONENTE ${index + 1}</span><h4>${safe(component.name || "Sin nombre")}</h4>${component.description ? `<p>${safe(component.description)}</p>` : ""}${component.schedule ? `<p class="item-view-schedule">${iconSvg("clock")} ${safe(component.schedule)}</p>` : ""}${subcomponentList}</article>`;
+  }).join("");
+  const additionalPanels = (item.subServices || []).map((subservice, index) => {
+    const additionalSitePrices = editableSitePrices(subservice.sitePrices, subservice.prices, currentData?.site);
+    const prices = PORTFOLIO_SITES.map((site) => {
+      const values = columns.map((column) => {
+        const value = String(additionalSitePrices[site]?.[column] ?? "").trim();
+        return value ? `${safe(column)}: ${safe(value)}` : "";
+      }).filter(Boolean);
+      return `<span><strong>${safe(site)}</strong>${values.length ? values.join(" · ") : "Sin precio registrado"}</span>`;
+    }).join("");
+    return `<article class="item-view-additional"><div><span class="item-view-level">ADICIONAL ${index + 1} · SE COBRA APARTE</span><h4>${safe(subservice.name || "Sin nombre")}</h4>${subservice.description ? `<p>${safe(subservice.description)}</p>` : ""}</div><div class="item-view-additional-prices">${prices}</div></article>`;
+  }).join("");
+  const schedule = item.schedule
+    ? `<section class="item-view-block item-view-schedule-block"><h3>Horario e indicaciones</h3><p>${iconSvg("clock")} ${safe(item.schedule)}</p></section>`
+    : "";
+  const componentBlock = components.length
+    ? `<section class="item-view-block item-view-components"><h3>Componentes incluidos <span>${components.length}</span></h3><p class="item-view-help">Estos componentes forman parte del elemento principal.</p><div class="item-view-component-list">${componentPanels}</div></section>`
+    : "";
+  const additionalBlock = additionalPanels
+    ? `<section class="item-view-block item-view-additionals"><h3>Adicionales <span>${item.subServices.length}</span></h3><p class="item-view-help">No están incluidos en el elemento principal; cada uno se cobra por separado.</p><div class="item-view-additional-list">${additionalPanels}</div></section>`
+    : "";
+  return `<section class="item-view-block item-view-description"><h3>Descripción</h3><p>${item.description ? safe(item.description) : "Sin descripción registrada."}</p></section><section class="item-view-block item-view-rates"><h3>Tarifas por sede</h3><p class="item-view-help">Los campos vacíos aparecen como pendientes; N/A se conserva como valor.</p><div class="item-view-sites">${sitePanels}</div></section>${schedule}${componentBlock}${additionalBlock}`;
+}
+
+function openItemViewDialog(item, section) {
+  viewingItemIds = { sectionId: section.id, itemId: item.id };
+  $("#item-view-section").textContent = section.name || "Sección";
+  $("#item-view-title").textContent = item.name || "Elemento sin nombre";
+  $("#item-view-summary").textContent = item.applyIPC === false ? "Excluido de los ajustes IPC." : "Elemento del portafolio.";
+  $("#item-view-content").innerHTML = renderItemView(item);
+  $("#item-view-dialog").showModal();
+}
 
 function renderSections() {
   const sections = currentData?.sections || [];
   $("#sections-empty").classList.toggle("hidden", sections.length > 0);
   sectionsContainer.replaceChildren();
+  const term = $("#content-search").value.trim().toLocaleLowerCase("es");
+  let visibleSections = 0;
+  let visibleItems = 0;
 
   sections.forEach((section) => {
+    const sectionMatches = !term || String(section.name || "").toLocaleLowerCase("es").includes(term);
+    const allItems = section.items || [];
+    const matchesItem = (item) => {
+      const searchable = [
+        item.name, item.description, item.schedule,
+        ...(item.list || []),
+        ...(item.components || []).flatMap((component) => [
+          component.name, component.description, component.schedule,
+          ...(component.subcomponents || []).flatMap((subcomponent) => [subcomponent.name, subcomponent.description, subcomponent.schedule])
+        ]),
+        ...(item.subServices || []).flatMap((subService) => [subService.name, subService.description])
+      ].join(" ").toLocaleLowerCase("es");
+      return searchable.includes(term);
+    };
+    const matchedItems = sectionMatches || !term ? allItems : allItems.filter(matchesItem);
+    if (term && !sectionMatches && !matchedItems.length) return;
+    visibleSections++;
+    visibleItems += matchedItems.length;
+    if (term && !filterCollapsedSectionIds.has(section.id) && !expandedSectionIds.has(section.id)) {
+      expandedSectionIds.add(section.id);
+      filterExpandedSectionIds.add(section.id);
+    }
+    const expanded = expandedSectionIds.has(section.id);
     const card = document.createElement("article");
     card.className = "section-card";
-    const itemCount = (section.items || []).length;
-    const items = (section.items || []).map((item) => {
-      const prices = Object.entries(item.prices || {}).map(([column, value]) =>
-        `<span class="price-chip">${safe(column)}: ${safe(value || "—")}</span>`
-      ).join("");
-      const components = item.components?.length ? item.components : (item.list || []).map((name) => ({ name }));
-      const list = components.length ? `<p>${components.length} componentes: ${safe(components.slice(0, 3).map((component) => component.name).join(" · "))}${components.length > 3 ? " …" : ""}</p>` : "";
-      const ipcStatus = item.applyIPC === false ? '<span class="ipc-excluded">Excluido de IPC</span>' : "";
-      return `<div class="item-row"><div class="item-main"><div class="item-name-line"><h4>${safe(item.name)}</h4>${ipcStatus}</div>${item.description ? `<p>${safe(item.description)}</p>` : ""}${item.schedule ? `<p>${iconSvg("clock")} ${safe(item.schedule)}</p>` : ""}${list}<div class="item-row-prices">${prices}</div></div><div class="item-actions"><button class="text-button" type="button" data-action="edit-item" data-section-id="${safe(section.id)}" data-item-id="${safe(item.id)}">Editar</button><button class="text-button danger" type="button" data-action="delete-item" data-section-id="${safe(section.id)}" data-item-id="${safe(item.id)}">Eliminar</button></div></div>`;
-    }).join("");
-    card.innerHTML = `<header class="section-card-head"><div class="section-title"><span class="section-icon-box">${iconSvg(canonicalIcon(section.icon))}</span><div><h3>${safe(section.name)} <span class="section-count">${itemCount} ${itemCount === 1 ? "elemento" : "elementos"}</span></h3></div></div><div class="section-actions"><button class="text-button" type="button" data-action="edit-section" data-section-id="${safe(section.id)}">Editar</button><button class="text-button danger" type="button" data-action="delete-section" data-section-id="${safe(section.id)}">Eliminar</button></div></header><div class="section-items">${items || '<div class="section-empty">Esta sección todavía no tiene elementos.</div>'}<div class="add-item-row"><button class="add-item-button" type="button" data-action="add-item" data-section-id="${safe(section.id)}"><span>＋</span> Agregar elemento</button></div></div>`;
+    const itemCount = allItems.length;
+    const items = matchedItems.map((item, itemIndex) =>
+      `<article class="admin-item-row"><span class="admin-item-index">${String(itemIndex + 1).padStart(2, "0")}</span><div class="admin-item-name"><span>ELEMENTO</span><strong>${safe(item.name || "Elemento sin nombre")}</strong></div><div class="admin-item-actions"><button class="button button-secondary admin-item-view" type="button" data-action="view-item" data-section-id="${safe(section.id)}" data-item-id="${safe(item.id)}">Ver</button><button class="text-button admin-item-edit" type="button" data-action="edit-item" data-section-id="${safe(section.id)}" data-item-id="${safe(item.id)}">Editar</button><button class="text-button danger admin-item-delete" type="button" aria-label="Eliminar ${safe(item.name || "elemento")}" data-action="delete-item" data-section-id="${safe(section.id)}" data-item-id="${safe(item.id)}">Eliminar</button></div></article>`
+    ).join("");
+    const panelId = `section-items-${safe(section.id)}`;
+    card.innerHTML = `<header class="section-card-head"><div class="section-title"><span class="section-icon-box">${iconSvg(canonicalIcon(section.icon))}</span><div><h3>${safe(section.name)} <span class="section-count">${itemCount} ${itemCount === 1 ? "elemento" : "elementos"}</span></h3></div></div><div class="section-actions"><button class="text-button section-expand-toggle" type="button" data-action="toggle-section" data-section-id="${safe(section.id)}" aria-controls="${panelId}" aria-expanded="${expanded}">${expanded ? "Ocultar elementos" : "Ver elementos"}</button><button class="text-button" type="button" data-action="edit-section" data-section-id="${safe(section.id)}">Editar</button><button class="text-button danger" type="button" data-action="delete-section" data-section-id="${safe(section.id)}">Eliminar</button></div></header><div id="${panelId}" class="section-items${expanded ? "" : " hidden"}">${items || '<div class="section-empty">Esta sección todavía no tiene elementos.</div>'}<div class="add-item-row"><button class="add-item-button" type="button" data-action="add-item" data-section-id="${safe(section.id)}"><span>＋</span> Agregar elemento</button></div></div>`;
     sectionsContainer.append(card);
   });
+  $("#sections-filter-empty").classList.toggle("hidden", !term || visibleSections > 0 || !sections.length);
+  $("#content-search-status").textContent = term
+    ? `${visibleItems} ${visibleItems === 1 ? "elemento" : "elementos"} en ${visibleSections} ${visibleSections === 1 ? "sección" : "secciones"}`
+    : `${sections.length} ${sections.length === 1 ? "sección" : "secciones"} · ${sections.reduce((count, section) => count + (section.items || []).length, 0)} elementos`;
 }
 
 sectionsContainer.addEventListener("click", async (event) => {
@@ -468,7 +657,12 @@ sectionsContainer.addEventListener("click", async (event) => {
   const item = section?.items?.find((entry) => entry.id === button.dataset.itemId);
   switch (button.dataset.action) {
     case "add-item":
+      expandedSectionIds.add(section.id);
+      renderSections();
       openItemDialog(null, section.id);
+      break;
+    case "view-item":
+      if (item) openItemViewDialog(item, section);
       break;
     case "edit-item":
       openItemDialog(item, section.id);
@@ -490,7 +684,30 @@ sectionsContainer.addEventListener("click", async (event) => {
         showMessage($("#app-message"), "Sección eliminada del borrador.");
       }
       break;
+    case "toggle-section":
+      if (expandedSectionIds.has(section.id)) {
+        expandedSectionIds.delete(section.id);
+        filterExpandedSectionIds.delete(section.id);
+        if ($("#content-search").value.trim()) filterCollapsedSectionIds.add(section.id);
+      } else {
+        expandedSectionIds.add(section.id);
+        filterCollapsedSectionIds.delete(section.id);
+      }
+      renderSections();
+      break;
   }
+});
+
+$("#item-view-edit").addEventListener("click", () => {
+  const section = currentData?.sections?.find((entry) => entry.id === viewingItemIds?.sectionId);
+  const item = section?.items?.find((entry) => entry.id === viewingItemIds?.itemId);
+  if (!section || !item) {
+    $("#item-view-dialog").close();
+    showMessage($("#app-message"), "No se encontró el elemento para editar.", true);
+    return;
+  }
+  $("#item-view-dialog").close();
+  openItemDialog(item, section.id);
 });
 
 function renderIconPicker(selected = "grid", search = "") {
@@ -538,24 +755,61 @@ sectionForm.addEventListener("submit", (event) => {
   const name = sectionForm.elements.namedItem("name").value.trim();
   const icon = selectedSectionIcon;
   const existing = currentData.sections.find((section) => section.id === id);
+  let savedSectionId = id;
   if (existing) {
     existing.name = name;
     existing.icon = icon;
   } else {
     currentData.sections = currentData.sections || [];
-    currentData.sections.push({ id: newId(), name, icon, items: [] });
+    savedSectionId = newId();
+    currentData.sections.push({ id: savedSectionId, name, icon, items: [] });
   }
+  expandedSectionIds.add(savedSectionId);
   $("#section-dialog").close();
   renderSections();
   showMessage($("#app-message"), existing ? "Sección actualizada." : "Sección agregada al borrador.");
 });
 
-function renderPriceFields(prices = {}) {
+function renderPriceFields(sitePrices = {}) {
   const columns = currentData?.columns?.length ? currentData.columns : ["Tarifa"];
-  $("#item-prices").innerHTML = columns.map((column, index) =>
-    `<label>${safe(column)}<input data-price-index="${index}" value="${safe(prices[column] ?? "")}" placeholder="Precio o N/A"></label>`
-  ).join("");
+  const prices = editableSitePrices(sitePrices, {}, currentData?.site);
+  $("#item-prices").innerHTML = renderSitePriceEditor(prices, columns, "data-site-price-site", "data-site-price-column");
 }
+
+function renderSitePriceEditor(prices, columns, siteAttribute, columnAttribute) {
+  return `<div class="site-price-editor-wrap">${PORTFOLIO_SITES.map((site) => {
+    const hasPrices = columns.some((column) => String(prices[site]?.[column] ?? "").trim() !== "");
+    const closedLabel = hasPrices ? `Editar precios de ${site}` : `＋ Añadir precio de ${site}`;
+    const openLabel = `Ocultar precios de ${site}`;
+    const fields = columns.map((column, index) =>
+      `<label>${safe(column)}<input ${siteAttribute}="${safe(site)}" ${columnAttribute}="${index}" aria-label="${safe(`${site} ${column}`)}" value="${safe(prices[site]?.[column] ?? "")}" placeholder="Precio o N/A"></label>`
+    ).join("");
+    return `<section class="site-price-entry"><h4>${safe(site)}</h4><button class="button button-secondary site-price-toggle" type="button" data-site-price-toggle data-closed-label="${safe(closedLabel)}" data-open-label="${safe(openLabel)}" aria-expanded="${hasPrices}">${hasPrices ? openLabel : closedLabel}</button><div class="site-price-entry-fields${hasPrices ? "" : " hidden"}"><div class="site-price-fields">${fields}</div></div></section>`;
+  }).join("")}</div>`;
+}
+
+function activateItemTab(tab) {
+  $$("[data-item-tab]").forEach((button) => {
+    const active = button.dataset.itemTab === tab;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", String(active));
+    button.tabIndex = active ? 0 : -1;
+  });
+  $$("[data-item-panel]").forEach((panel) => panel.classList.toggle("hidden", panel.dataset.itemPanel !== tab));
+}
+
+$$("[data-item-tab]").forEach((button) => button.addEventListener("click", () => activateItemTab(button.dataset.itemTab)));
+$("#item-editor-tabs")?.addEventListener("keydown", (event) => {
+  const tabs = $$("[data-item-tab]", event.currentTarget);
+  const currentIndex = tabs.indexOf(document.activeElement);
+  const nextIndex = event.key === "ArrowRight" ? (currentIndex + 1) % tabs.length
+    : event.key === "ArrowLeft" ? (currentIndex - 1 + tabs.length) % tabs.length
+      : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : -1;
+  if (nextIndex < 0) return;
+  event.preventDefault();
+  tabs[nextIndex].focus();
+  activateItemTab(tabs[nextIndex].dataset.itemTab);
+});
 
 function renderComponents() {
   const holder = $("#components-list");
@@ -564,9 +818,23 @@ function renderComponents() {
     const fragment = $("#component-row-template").content.cloneNode(true);
     const row = $(".component-row", fragment);
     row.dataset.componentIndex = index;
+    row.open = componentOpenIndex === index;
     $(".component-row-title", row).textContent = `Componente ${index + 1}`;
+    $(".component-summary-meta", row).textContent = [component.schedule, component.description].filter(Boolean).join(" · ") || "Completa descripción, horario y subcomponentes";
     $$("[data-component-field]", row).forEach((input) => {
       input.value = component[input.dataset.componentField] || "";
+    });
+    const subcomponents = $("[data-component-subcomponents]", row);
+    (component.subcomponents || []).forEach((subcomponent, subcomponentIndex) => {
+      const childFragment = $("#component-subcomponent-row-template").content.cloneNode(true);
+      const childRow = $(".component-subcomponent-row", childFragment);
+      childRow.dataset.subcomponentIndex = subcomponentIndex;
+      childRow.open = subcomponentOpenByComponent.get(index) === subcomponentIndex;
+      $(".component-subcomponent-title", childRow).textContent = subcomponent.name || `Subcomponente ${subcomponentIndex + 1}`;
+      $$("[data-subcomponent-field]", childRow).forEach((input) => {
+        input.value = subcomponent[input.dataset.subcomponentField] || "";
+      });
+      subcomponents.append(childFragment);
     });
     holder.append(fragment);
   });
@@ -578,6 +846,10 @@ function openItemDialog(item = null, sectionId = "") {
     return;
   }
   itemForm.reset();
+  componentOpenIndex = null;
+  subserviceOpenIndex = null;
+  subcomponentOpenByComponent = new Map();
+  activateItemTab("info");
   itemForm.elements.namedItem("id").value = item?.id || "";
   const sectionSelect = $("#item-section");
   sectionSelect.innerHTML = currentData.sections.map((section) =>
@@ -591,13 +863,32 @@ function openItemDialog(item = null, sectionId = "") {
   itemForm.elements.namedItem("listStyle").value = item?.listStyle || "bullet";
   $("#item-apply-ipc").checked = item?.applyIPC !== false;
   componentDraft = item?.components?.length
-    ? item.components.map((component) => ({ name: component.name || "", description: component.description || "", schedule: component.schedule || "" }))
-    : (item?.list || []).map((name) => ({ name: String(name), description: "", schedule: "" }));
+    ? item.components.map((component) => ({
+      name: component.name || "",
+      description: component.description || "",
+      schedule: component.schedule || "",
+      subcomponents: (component.subcomponents || []).map((subcomponent) => ({
+        name: subcomponent.name || "",
+        description: subcomponent.description || "",
+        schedule: subcomponent.schedule || ""
+      }))
+    }))
+    : (item?.list || []).map((name) => ({ name: String(name), description: "", schedule: "", subcomponents: [] }));
+  subServiceDraft = (item?.subServices || []).map((subService) => ({
+    id: subService.id || newId(),
+    name: subService.name || "",
+    description: subService.description || "",
+    sitePrices: editableSitePrices(subService.sitePrices, subService.prices, currentData.site),
+    applyIPC: subService.applyIPC !== false
+  }));
   const hasComponents = componentDraft.length > 0;
   $("#item-has-components").checked = hasComponents;
   $("#components-panel").classList.toggle("hidden", !hasComponents);
+  $("#item-has-subservices").checked = subServiceDraft.length > 0;
+  $("#subservices-panel").classList.toggle("hidden", !subServiceDraft.length);
   renderComponents();
-  renderPriceFields(item?.prices || {});
+  renderSubServices();
+  renderPriceFields(editableSitePrices(item?.sitePrices, item?.prices, currentData.site));
   $("#item-dialog-title").textContent = item ? "Editar elemento" : "Nuevo elemento";
   $("#item-form").querySelector('[type="submit"]').textContent = item ? "Guardar cambios" : "Guardar elemento";
   $("#item-dialog").showModal();
@@ -605,38 +896,175 @@ function openItemDialog(item = null, sectionId = "") {
 
 $("#item-has-components").addEventListener("change", () => {
   const visible = $("#item-has-components").checked;
-  if (visible && !componentDraft.length) componentDraft.push({ name: "", description: "", schedule: "" });
+  if (visible && !componentDraft.length) {
+    componentDraft.push({ name: "", description: "", schedule: "", subcomponents: [] });
+    componentOpenIndex = 0;
+  }
   $("#components-panel").classList.toggle("hidden", !visible);
   renderComponents();
 });
 
 $("#add-component").addEventListener("click", () => {
-  componentDraft.push({ name: "", description: "", schedule: "" });
+  componentDraft.push({ name: "", description: "", schedule: "", subcomponents: [] });
+  componentOpenIndex = componentDraft.length - 1;
   renderComponents();
 });
 
 $("#components-list").addEventListener("input", (event) => {
-  const input = event.target.closest("[data-component-field]");
+  const input = event.target.closest("[data-component-field], [data-subcomponent-field]");
   if (!input) return;
   const row = input.closest("[data-component-index]");
   const component = componentDraft[Number(row.dataset.componentIndex)];
-  component[input.dataset.componentField] = input.value;
-  if (input.dataset.componentField === "name") {
-    $(".component-row-title", row).textContent = input.value.trim() || `Componente ${Number(row.dataset.componentIndex) + 1}`;
+  if (input.hasAttribute("data-subcomponent-field")) {
+    const subcomponentRow = input.closest("[data-subcomponent-index]");
+    const subcomponent = component.subcomponents[Number(subcomponentRow.dataset.subcomponentIndex)];
+    subcomponent[input.dataset.subcomponentField] = input.value;
+    if (input.dataset.subcomponentField === "name") {
+      $(".component-subcomponent-title", subcomponentRow).textContent = input.value.trim() || `Subcomponente ${Number(subcomponentRow.dataset.subcomponentIndex) + 1}`;
+    }
+    return;
   }
+  component[input.dataset.componentField] = input.value;
+  $(".component-row-title", row).textContent = component.name.trim() || `Componente ${Number(row.dataset.componentIndex) + 1}`;
+  $(".component-summary-meta", row).textContent = [component.schedule, component.description].filter(Boolean).join(" · ") || "Completa descripción, horario y subcomponentes";
 });
 
 $("#components-list").addEventListener("click", (event) => {
+  const addSubcomponent = event.target.closest("[data-add-subcomponent]");
+  if (addSubcomponent) {
+    const componentRow = addSubcomponent.closest("[data-component-index]");
+    const componentIndex = Number(componentRow.dataset.componentIndex);
+    const component = componentDraft[componentIndex];
+    component.subcomponents.push({ name: "", description: "", schedule: "" });
+    componentOpenIndex = componentIndex;
+    subcomponentOpenByComponent.set(componentIndex, component.subcomponents.length - 1);
+    renderComponents();
+    return;
+  }
+  const removeSubcomponent = event.target.closest("[data-remove-subcomponent]");
+  if (removeSubcomponent) {
+    const componentRow = removeSubcomponent.closest("[data-component-index]");
+    const subcomponentRow = removeSubcomponent.closest("[data-subcomponent-index]");
+    const componentIndex = Number(componentRow.dataset.componentIndex);
+    componentDraft[componentIndex].subcomponents.splice(Number(subcomponentRow.dataset.subcomponentIndex), 1);
+    subcomponentOpenByComponent.delete(componentIndex);
+    renderComponents();
+    return;
+  }
   const button = event.target.closest("[data-remove-component]");
   if (!button) return;
   const row = button.closest("[data-component-index]");
   componentDraft.splice(Number(row.dataset.componentIndex), 1);
+  componentOpenIndex = null;
+  subcomponentOpenByComponent = new Map();
   renderComponents();
+});
+
+$("#item-prices").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-site-price-toggle]");
+  if (!button) return;
+  const table = button.nextElementSibling;
+  const expanded = table.classList.toggle("hidden") === false;
+  button.setAttribute("aria-expanded", String(expanded));
+  button.textContent = expanded ? button.dataset.openLabel : button.dataset.closedLabel;
+});
+
+function renderSubServices() {
+  const holder = $("#subservices-list");
+  holder.replaceChildren();
+  subServiceDraft.forEach((subService, index) => {
+    const fragment = $("#subservice-row-template").content.cloneNode(true);
+    const row = $(".subservice-row", fragment);
+    row.dataset.subserviceIndex = index;
+    row.open = subserviceOpenIndex === index;
+    $(".subservice-row-title", row).textContent = subService.name || `Adicional ${index + 1}`;
+    $("[data-subservice-ipc]", row).checked = subService.applyIPC !== false;
+    $$("[data-subservice-field]", row).forEach((input) => {
+      input.value = subService[input.dataset.subserviceField] || "";
+    });
+    $(".subservice-prices", row).innerHTML = renderSitePriceEditor(
+      subService.sitePrices,
+      currentData?.columns?.length ? currentData.columns : ["Tarifa"],
+      "data-subservice-price-site",
+      "data-subservice-price-column"
+    );
+    holder.append(fragment);
+  });
+}
+
+$("#item-has-subservices").addEventListener("change", () => {
+  const visible = $("#item-has-subservices").checked;
+  if (visible && !subServiceDraft.length) {
+    subServiceDraft.push({
+      id: newId(), name: "", description: "",
+      sitePrices: Object.fromEntries(PORTFOLIO_SITES.map((site) => [site, {}])),
+      prices: {}, applyIPC: true
+    });
+    subserviceOpenIndex = 0;
+  }
+  $("#subservices-panel").classList.toggle("hidden", !visible);
+  renderSubServices();
+});
+
+$("#add-subservice").addEventListener("click", () => {
+  subServiceDraft.push({
+    id: newId(), name: "", description: "",
+    sitePrices: Object.fromEntries(PORTFOLIO_SITES.map((site) => [site, {}])),
+    prices: {}, applyIPC: true
+  });
+  subserviceOpenIndex = subServiceDraft.length - 1;
+  renderSubServices();
+});
+
+$("#subservices-list").addEventListener("input", (event) => {
+  const input = event.target.closest("[data-subservice-field], [data-subservice-price-site], [data-subservice-ipc]");
+  if (!input) return;
+  const row = input.closest("[data-subservice-index]");
+  const subService = subServiceDraft[Number(row.dataset.subserviceIndex)];
+  if (input.hasAttribute("data-subservice-ipc")) {
+    subService.applyIPC = input.checked;
+    return;
+  }
+  if (input.hasAttribute("data-subservice-field")) {
+    subService[input.dataset.subserviceField] = input.value;
+    if (input.dataset.subserviceField === "name") {
+      $(".subservice-row-title", row).textContent = input.value.trim() || `Adicional ${Number(row.dataset.subserviceIndex) + 1}`;
+    }
+    return;
+  }
+  const column = currentData.columns[Number(input.dataset.subservicePriceColumn)];
+  subService.sitePrices[input.dataset.subservicePriceSite][column] = input.value.trim();
+});
+
+$("#subservices-list").addEventListener("click", (event) => {
+  const toggle = event.target.closest("[data-site-price-toggle]");
+  if (toggle) {
+    const table = toggle.nextElementSibling;
+    const expanded = table.classList.toggle("hidden") === false;
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.textContent = expanded ? toggle.dataset.openLabel : toggle.dataset.closedLabel;
+    return;
+  }
+  const button = event.target.closest("[data-remove-subservice]");
+  if (!button) return;
+  const row = button.closest("[data-subservice-index]");
+  subServiceDraft.splice(Number(row.dataset.subserviceIndex), 1);
+  subserviceOpenIndex = null;
+  if (!subServiceDraft.length) $("#item-has-subservices").checked = false;
+  $("#subservices-panel").classList.toggle("hidden", !subServiceDraft.length);
+  renderSubServices();
 });
 
 itemForm.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!currentData) return;
+  if (!itemForm.checkValidity()) {
+    activateItemTab("info");
+    const invalidField = itemForm.querySelector(":invalid");
+    invalidField?.focus();
+    invalidField?.reportValidity();
+    return;
+  }
   let extra = {};
   try {
     extra = itemForm.elements.namedItem("extra").value.trim()
@@ -655,16 +1083,38 @@ itemForm.addEventListener("submit", (event) => {
     ? componentDraft.map((component) => ({
       name: component.name.trim(),
       description: component.description.trim(),
-      schedule: component.schedule.trim()
-    })).filter((component) => component.name || component.description || component.schedule)
+      schedule: component.schedule.trim(),
+      subcomponents: (component.subcomponents || []).map((subcomponent) => ({
+        name: subcomponent.name.trim(),
+        description: subcomponent.description.trim(),
+        schedule: subcomponent.schedule.trim()
+      })).filter((subcomponent) => subcomponent.name || subcomponent.description || subcomponent.schedule)
+    })).filter((component) => component.name || component.description || component.schedule || component.subcomponents.length)
     : [];
   if ($("#item-has-components").checked && (!components.length || components.some((component) => !component.name))) {
     showMessage($("#app-message"), "Completa el nombre de cada componente o desactiva la lista.", true);
     return;
   }
-  const prices = {};
-  $$("#item-prices [data-price-index]").forEach((input) => {
-    prices[currentData.columns[Number(input.dataset.priceIndex)]] = input.value.trim();
+  if (components.some((component) => component.subcomponents.some((subcomponent) => !subcomponent.name))) {
+    showMessage($("#app-message"), "Completa el nombre de cada subcomponente antes de guardar.", true);
+    return;
+  }
+  const subServices = $("#item-has-subservices").checked
+    ? subServiceDraft.map((subService) => ({
+      ...subService,
+      name: subService.name.trim(),
+      description: subService.description.trim(),
+      prices: {}
+    }))
+    : [];
+  if ($("#item-has-subservices").checked && (!subServices.length || subServices.some((subService) => !subService.name))) {
+    showMessage($("#app-message"), "Completa el nombre de cada servicio o examen adicional, o desactiva la opción.", true);
+    return;
+  }
+  const sitePrices = Object.fromEntries(PORTFOLIO_SITES.map((site) => [site, {}]));
+  $$("#item-prices [data-site-price-site]").forEach((input) => {
+    const column = currentData.columns[Number(input.dataset.sitePriceColumn)];
+    sitePrices[input.dataset.sitePriceSite][column] = input.value.trim();
   });
   const item = {
     id,
@@ -672,8 +1122,10 @@ itemForm.addEventListener("submit", (event) => {
     description: itemForm.elements.namedItem("description").value.trim(),
     schedule: itemForm.elements.namedItem("schedule").value.trim(),
     components,
+    subServices,
     listStyle: itemForm.elements.namedItem("listStyle").value,
-    prices,
+    sitePrices,
+    prices: {},
     applyIPC: $("#item-apply-ipc").checked,
     extra
   };
@@ -723,6 +1175,59 @@ $("#confirm-dialog").addEventListener("cancel", () => {
   confirmationResolver = null;
 });
 
+$("#archive-portfolio").addEventListener("click", async () => {
+  if (!isAuthenticated() || !currentData?.id) return;
+  const archiving = currentData.isArchived !== true;
+  const confirmed = await askConfirmation(
+    archiving ? "Archivar portafolio" : "Restaurar portafolio",
+    archiving
+      ? "El portafolio dejará de estar disponible mediante su enlace público. No se eliminarán sus datos ni versiones y podrás restaurarlo cuando quieras."
+      : "El portafolio volverá a estar activo. Si ya estaba publicado, su enlace público permanente volverá a funcionar.",
+    archiving ? "Archivar" : "Restaurar"
+  );
+  if (!confirmed) return;
+
+  try {
+    const archivedAt = archiving ? serverTimestamp() : null;
+    const batch = writeBatch(db);
+    batch.update(doc(db, "portfolios", currentData.id), {
+      isArchived: archiving,
+      archivedAt,
+      updatedAt: serverTimestamp(),
+      updatedBy: currentUser.uid
+    });
+    if (currentData.isPublished && currentData.slug) {
+      batch.update(doc(db, "publicPortfolios", currentData.slug), {
+        isArchived: archiving,
+        archivedAt,
+        updatedAt: serverTimestamp()
+      });
+    }
+    const activityRef = doc(collection(db, "activity"));
+    batch.set(activityRef, createActivityRecord(
+      archiving ? "portfolio_archived" : "portfolio_restored",
+      `${archiving ? "Portafolio archivado" : "Portafolio restaurado"}: ${currentData.name || "Portafolio sin nombre"}`,
+      currentData,
+      [archiving ? "El portafolio fue archivado; sus datos, enlace e historial se conservaron." : "El portafolio fue restaurado y vuelve a estar activo."]
+    ));
+    await batch.commit();
+
+    currentData = { ...currentData, isArchived: archiving, archivedAt: archiving ? new Date() : null };
+    const portfolioIndex = portfolios.findIndex((portfolio) => portfolio.id === currentData.id);
+    if (portfolioIndex !== -1) portfolios[portfolioIndex] = { ...portfolios[portfolioIndex], isArchived: archiving };
+    $("#editor-subtitle").textContent = `${currentData.site || "Sede pendiente"} · ${currentData.category || "Categoría pendiente"} · Vigencia ${currentData.year || new Date().getFullYear()}${archiving ? " · ARCHIVADO" : ""}`;
+    updateArchiveControl();
+    $("#publish-button").disabled = archiving;
+    updatePublicationControls();
+    renderPortfolioList();
+    showMessage($("#app-message"), archiving
+      ? "Portafolio archivado. Sus versiones e historial se conservaron."
+      : "Portafolio restaurado. El enlace público permanente vuelve a estar disponible.");
+  } catch (error) {
+    showMessage($("#app-message"), friendlyError(error), true);
+  }
+});
+
 function readForm() {
   const id = field("id").value || newId();
   const name = field("name").value.trim();
@@ -740,6 +1245,7 @@ function readForm() {
     id,
     name,
     description: field("description").value.trim(),
+    whatsappNumber: field("whatsappNumber").value.replace(/\D/g, ""),
     site: field("site").value.trim(),
     includeGuide: $("#include-commercial-guide").checked,
     guideFile,
@@ -813,10 +1319,10 @@ function snapshotChangeSummary(previous, current) {
         addChange(`Elemento agregado en ${section.name}: ${item.name || "Sin nombre"}.`);
         continue;
       }
-      const itemFields = ["name", "description", "schedule", "components", "list", "listStyle", "prices", "applyIPC", "extra"];
+      const itemFields = ["name", "description", "schedule", "components", "subServices", "list", "listStyle", "prices", "sitePrices", "applyIPC", "extra"];
       const changedItemFields = itemFields.filter((fieldName) => !sameSnapshotValue(oldItem[fieldName], item[fieldName]));
       if (changedItemFields.length) addChange(`Elemento actualizado: ${item.name || oldItem.name || "Sin nombre"} (${changedItemFields.map((name) => ({
-        name: "nombre", description: "descripción", schedule: "horario", components: "componentes",
+        name: "nombre", description: "descripción", schedule: "horario", components: "componentes", subServices: "adicionales",
         list: "listado", listStyle: "formato del listado", prices: "tarifas", applyIPC: "ajuste IPC", extra: "campos adicionales"
       }[name])).join(", ")}).`);
     }
@@ -883,9 +1389,10 @@ async function saveDraft() {
     field("id").value = data.id;
     field("slug").value = data.slug;
     $("#editor-title").textContent = data.name;
-    $("#editor-subtitle").textContent = `${data.site} · ${data.category} · Vigencia ${data.year}`;
+    $("#editor-subtitle").textContent = `${data.site} · ${data.category} · Vigencia ${data.year}${data.isArchived === true ? " · ARCHIVADO" : ""}`;
     $("#editor-actions").classList.remove("hidden");
-    $("#publish-button").disabled = false;
+    updateArchiveControl();
+    $("#publish-button").disabled = data.isArchived === true;
     updatePublicationControls();
     $("#save-status").textContent = "Borrador guardado";
     await loadPortfolios();
@@ -919,7 +1426,9 @@ async function publishSnapshot(data, changeDescription) {
       percent, year, period, appliedAt
     })),
     slug: data.slug,
+    whatsappNumber: data.whatsappNumber || "",
     isPublished: true,
+    isArchived: false,
     publishedAt: serverTimestamp(),
     versionId: versionRef.id
   };
@@ -949,6 +1458,10 @@ async function publishSnapshot(data, changeDescription) {
 
 $("#publish-button").addEventListener("click", async () => {
   if (!isAuthenticated()) return;
+  if (currentData?.isArchived === true) {
+    showMessage($("#app-message"), "Restaura este portafolio antes de publicar una nueva versión.", true);
+    return;
+  }
   if (!portfolioForm.checkValidity()) {
     activateEditorTab("details");
     portfolioForm.reportValidity();
@@ -957,9 +1470,6 @@ $("#publish-button").addEventListener("click", async () => {
   try {
     const data = readForm();
     if (!data.name || !data.site || !data.category) throw new Error("Completa el nombre, la sede y la categoría antes de publicar.");
-    if (data.includeGuide && !COMMERCIAL_GUIDES.has(data.guideFile)) {
-      throw new Error("La sede no tiene una guía comercial asociada. Configúrala en el menú Sedes o desmarca «Incluir guía comercial».");
-    }
     await publishSnapshot(data, "Publicación de cambios");
     currentData = { ...data, isPublished: true };
     field("id").value = data.id;
@@ -1047,6 +1557,7 @@ async function restoreVersion(versionId, version) {
       color: isValidColorHex(version.color) ? version.color : DEFAULT_PORTFOLIO_COLOR,
       columns: Array.isArray(version.columns) && version.columns.length ? [...version.columns] : ["Tarifa"],
       sections: Array.isArray(version.sections) ? structuredClone(version.sections) : [],
+      whatsappNumber: version.whatsappNumber ?? currentData.whatsappNumber ?? "",
       ipcHistory: Array.isArray(version.priceAdjustments)
         ? version.priceAdjustments.map(({ percent, year, period, appliedAt }) => ({ percent, year, period, appliedAt }))
         : [],
@@ -1087,16 +1598,29 @@ $("#apply-ipc").addEventListener("click", () => {
   }
   const changes = [];
   let excludedItems = 0;
-  (currentData.sections || []).forEach((section) => (section.items || []).forEach((item) => {
-    if (item.applyIPC === false) {
-      excludedItems += 1;
-      return;
-    }
-    Object.entries(item.prices || {}).forEach(([column, raw]) => {
+  const collectSitePrices = (owner, displayName, subService = null) => {
+    const sitePrices = editableSitePrices(owner.sitePrices, owner.prices, currentData.site);
+    PORTFOLIO_SITES.forEach((site) => Object.entries(sitePrices[site] || {}).forEach(([column, raw]) => {
       const number = parsePrice(raw);
       if (number === null) return;
       const updated = String(Math.round(number * (1 + percent / 100) * 100) / 100);
-      changes.push({ item, column, old: String(raw).trim(), updated });
+      changes.push({
+        item: { ...owner, id: `${owner.id || displayName}-${site}-${column}`, name: `${displayName} · ${site}` },
+        column,
+        site,
+        old: String(raw).trim(),
+        updated,
+        owner,
+        subService
+      });
+    }));
+  };
+  (currentData.sections || []).forEach((section) => (section.items || []).forEach((item) => {
+    if (item.applyIPC === false) excludedItems += 1;
+    else collectSitePrices(item, item.name);
+    (item.subServices || []).forEach((subService) => {
+      if (subService.applyIPC === false) excludedItems += 1;
+      else collectSitePrices(subService, `${item.name} · ${subService.name}`, subService);
     });
   }));
   const signature = `${percent}:${year}:${period}:${excludedItems}|${changes.map(({ item, column, old, updated }) => `${item.id}:${column}:${old}:${updated}`).join("|")}`;
@@ -1114,7 +1638,13 @@ $("#apply-ipc").addEventListener("click", () => {
     $("#apply-ipc").textContent = "Aplicar ajuste";
     return;
   }
-  changes.forEach(({ item, column, updated }) => { item.prices[column] = updated; });
+  changes.forEach(({ owner, site, column, updated }) => {
+    if (!owner.sitePrices || !Object.keys(owner.sitePrices).length) {
+      owner.sitePrices = editableSitePrices(null, owner.prices, currentData.site);
+    }
+    owner.sitePrices[site][column] = updated;
+    owner.prices = {};
+  });
   currentData.ipcHistory = [...(currentData.ipcHistory || []), {
     percent, year, period, appliedAt: new Date().toISOString(), appliedBy: currentUser.uid,
     changes: changes.map(({ item, column, old, updated }) => ({ item: item.name, column, old, updated }))

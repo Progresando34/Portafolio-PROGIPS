@@ -20,7 +20,8 @@ service cloud.firestore {
     }
 
     match /publicPortfolios/{slug} {
-      allow get: if resource.data.isPublished == true;
+      allow get: if resource.data.isPublished == true
+        && (!('isArchived' in resource.data) || resource.data.isArchived != true);
       allow list: if false;
       allow create, update: if signedIn()
         && request.resource.data.isPublished == true

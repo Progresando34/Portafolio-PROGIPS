@@ -82,8 +82,8 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
               <span id="activity-badge" class="activity-badge hidden"></span>
             </button>
-            <section id="activity-panel" class="activity-panel hidden" aria-label="Cambios recientes">
-              <header class="activity-panel-heading"><div><strong>Actividad global</strong><small>Guardados y publicaciones recientes</small></div><button id="activity-close" class="icon-button" type="button" aria-label="Cerrar actividad">×</button></header>
+            <section id="activity-panel" class="activity-panel" popover="manual" aria-label="Cambios recientes">
+              <header class="activity-panel-heading"><div><strong>Actividad global</strong><small>Hasta 5 acciones sin revisar · más recientes primero</small></div><button id="activity-close" class="icon-button" type="button" aria-label="Cerrar actividad">×</button></header>
               <div id="activity-list" class="activity-list" aria-live="polite"></div>
             </section>
           </div>
@@ -101,13 +101,18 @@
           <div class="dashboard-actions"><a class="button button-secondary" href="opcion.html" target="_blank" rel="noopener noreferrer">Guía comercial por sede</a><button id="copy-commercial-guide-link" class="button button-secondary" type="button">Copiar enlace de la guía</button><button id="new-portfolio" class="button button-primary" type="button"><span>＋</span> Crear portafolio</button></div>
         </div>
         <div class="stat-grid">
-          <article class="stat-card"><span class="stat-label">Total portafolio</span><strong id="stat-total">0</strong><span class="stat-caption">En tu espacio de trabajo</span><span class="stat-glyph green" data-icon-svg="folder"></span></article>
+          <article class="stat-card"><span class="stat-label">Total portafolio</span><strong id="stat-total">0</strong><span class="stat-caption">Activos y archivados</span><span class="stat-glyph green" data-icon-svg="folder"></span></article>
           <article class="stat-card"><span class="stat-label">Publicados</span><strong id="stat-published">0</strong><span class="stat-caption">Disponibles para compartir</span><span class="stat-glyph blue" data-icon-svg="activity"></span></article>
           <article class="stat-card"><span class="stat-label">Borradores</span><strong id="stat-drafts">0</strong><span class="stat-caption">Pendientes de publicación</span><span class="stat-glyph amber" data-icon-svg="list"></span></article>
         </div>
         <div class="list-heading">
           <div><span class="eyebrow">BIBLIOTECA</span><h2>Tu portafolio</h2><p class="muted">Selecciona uno para editar su contenido y sus tarifas.</p></div>
           <label class="search-box"><svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg><input id="portfolio-search" type="search" placeholder="Buscar por nombre, sede o categoría"></label>
+        </div>
+        <div id="portfolio-filters" class="portfolio-filters" role="group" aria-label="Filtrar portafolios">
+          <button class="portfolio-filter active" type="button" data-portfolio-filter="active" aria-pressed="true">Activos <span id="portfolio-active-count">0</span></button>
+          <button class="portfolio-filter" type="button" data-portfolio-filter="archived" aria-pressed="false">Archivados <span id="portfolio-archived-count">0</span></button>
+          <button class="portfolio-filter" type="button" data-portfolio-filter="all" aria-pressed="false">Todos</button>
         </div>
         <div id="portfolio-list" class="portfolio-grid"></div>
         <div id="dashboard-empty" class="empty-card hidden"><span class="empty-illustration" data-icon-svg="folder"></span><h3>Aún no hay portafolio</h3><p>Empieza creando uno para organizar los servicios y tarifas de una sede.</p><button class="button button-primary" type="button" data-create-portfolio>Crear mi primer portafolio</button></div>
@@ -140,19 +145,20 @@
           <div id="editor-actions" class="editor-actions hidden">
             <button id="copy-link" class="button button-secondary" type="button">Copiar enlace</button>
             <a id="open-public-link" class="button button-secondary hidden" href="#" target="_blank" rel="noopener noreferrer">Ver página pública</a>
+            <button id="archive-portfolio" class="button button-archive" type="button">Archivar portafolio</button>
             <button id="publish-button" class="button button-primary" type="button">Publicar versión</button>
           </div>
         </div>
         <div id="editor-empty" class="empty-card hidden"><h3>Selecciona un portafolio</h3><p>Elige uno de la biblioteca para editar sus datos.</p></div>
         <form id="portfolio-form" class="editor-form hidden">
           <input name="id" type="hidden">
-          <div class="editor-tabs" role="tablist" aria-label="Secciones del editor">
-            <button class="editor-tab active" type="button" role="tab" data-editor-tab="details">Información general</button>
-            <button class="editor-tab" type="button" role="tab" data-editor-tab="content">Contenido</button>
-            <button class="editor-tab" type="button" role="tab" data-editor-tab="pricing">Tarifas e IPC</button>
-            <button class="editor-tab" type="button" role="tab" data-editor-tab="history">Versiones</button>
+          <div class="editor-tabs" role="tablist" aria-label="Pasos para configurar el portafolio">
+            <button id="editor-tab-details" class="editor-tab active" type="button" role="tab" data-editor-tab="details" aria-controls="editor-panel-details" aria-selected="true"><span class="editor-tab-number">01</span><span>Información general</span></button>
+            <button id="editor-tab-content" class="editor-tab" type="button" role="tab" data-editor-tab="content" aria-controls="editor-panel-content" aria-selected="false" tabindex="-1"><span class="editor-tab-number">02</span><span>Contenido</span></button>
+            <button id="editor-tab-pricing" class="editor-tab" type="button" role="tab" data-editor-tab="pricing" aria-controls="editor-panel-pricing" aria-selected="false" tabindex="-1"><span class="editor-tab-number">03</span><span>Tarifas e IPC</span></button>
+            <button id="editor-tab-history" class="editor-tab" type="button" role="tab" data-editor-tab="history" aria-controls="editor-panel-history" aria-selected="false" tabindex="-1"><span class="editor-tab-number">04</span><span>Versiones</span></button>
           </div>
-          <section class="editor-panel" data-editor-panel="details">
+          <section id="editor-panel-details" class="editor-panel" role="tabpanel" aria-labelledby="editor-tab-details" data-editor-panel="details">
             <div class="panel-intro"><div><span class="eyebrow">IDENTIDAD Y VIGENCIA</span><h2>Información del portafolio</h2><p class="muted">Estos datos identifican el portafolio y se muestran a tus clientes.</p></div><span class="panel-step">01</span></div>
             <div id="public-link-panel" class="public-link-panel hidden">
               <div><strong>Enlace público permanente</strong><p>El enlace no contiene fecha de vencimiento. Sigue disponible mientras este proyecto Firebase y el portafolio publicado se mantengan activos.</p></div>
@@ -166,16 +172,22 @@
               <label>Color de identidad<span class="color-field"><input name="color" type="color" value="#639a33"><span>Color principal del portafolio</span></span></label>
               <label class="include-guide-option"><span>Guía comercial</span><span class="checkbox-field"><input name="includeGuide" id="include-commercial-guide" type="checkbox" checked><span>Incluir opción para abrir la guía comercial en el enlace público</span></span></label>
               <label class="span-two">Descripción<textarea name="description" rows="3" maxlength="500" placeholder="Describe brevemente el alcance de esta tarifa"></textarea></label>
+              <label>WhatsApp para consultas de tarifas<input name="whatsappNumber" type="tel" inputmode="numeric" pattern="[0-9]{8,15}" maxlength="15" placeholder="573001234567"><small class="field-help">Código de país y número, solo dígitos. Los precios por definir mostrarán un acceso directo a este contacto.</small></label>
               <label class="span-two">Enlace público permanente<input name="slug" readonly placeholder="Se asigna al guardar el portafolio"></label>
             </div>
           </section>
-          <section class="editor-panel hidden" data-editor-panel="content">
-            <div class="panel-intro"><div><span class="eyebrow">ESTRUCTURA</span><h2>Secciones y elementos</h2><p class="muted">Organiza servicios, paquetes y exámenes con la estructura que necesite esta sede.</p></div><button id="add-section" class="button button-secondary" type="button"><span>＋</span> Nueva sección</button></div>
+          <section id="editor-panel-content" class="editor-panel hidden" role="tabpanel" aria-labelledby="editor-tab-content" data-editor-panel="content">
+            <div class="panel-intro"><div><span class="eyebrow">PASO 02 · ORGANIZA TU PORTAFOLIO</span><h2>Secciones y servicios</h2><p class="muted">Agrupa el contenido en secciones. Abre solo la sección que vas a editar.</p></div><button id="add-section" class="button button-secondary" type="button"><span>＋</span> Nueva sección</button></div>
+            <div class="content-tools">
+              <label class="content-search"><span class="sr-only">Buscar en el contenido</span><input id="content-search" type="search" placeholder="Buscar sección, servicio, componente o adicional"></label>
+              <span id="content-search-status" class="muted" aria-live="polite"></span>
+            </div>
             <div id="sections-container" class="sections-container"></div>
             <div id="sections-empty" class="empty-card hidden"><span class="empty-illustration">▦</span><h3>Diseña la estructura de tu portafolio</h3><p>Agrega una sección y luego incluye servicios, paquetes o exámenes.</p><button class="button button-secondary" type="button" data-create-section>Crear primera sección</button></div>
+            <div id="sections-filter-empty" class="empty-card hidden"><h3>No encontramos coincidencias</h3><p>Prueba con otro nombre de sección, servicio o componente.</p></div>
           </section>
-          <section class="editor-panel hidden" data-editor-panel="pricing">
-            <div class="panel-intro"><div><span class="eyebrow">CONFIGURACIÓN DE PRECIOS</span><h2>Tarifas e IPC</h2><p class="muted">Revisa las tarifas registradas y calcula ajustes antes de aplicarlos.</p></div><span class="panel-step">03</span></div>
+          <section id="editor-panel-pricing" class="editor-panel hidden" role="tabpanel" aria-labelledby="editor-tab-pricing" data-editor-panel="pricing">
+            <div class="panel-intro"><div><span class="eyebrow">PASO 03 · REVISA LOS PRECIOS</span><h2>Tarifas e IPC</h2><p class="muted">Los precios por sede se editan en cada servicio desde Contenido. Aquí puedes previsualizar y aplicar IPC.</p></div><span class="panel-step">03</span></div>
             <div id="tools-panel" class="ipc-card">
               <div class="ipc-card-title"><span class="ipc-mark">%</span><div><h3>Aplicar ajuste IPC</h3><p class="muted">Solo se ajustan valores numéricos. Los campos vacíos y N/A no se modifican.</p></div></div>
               <div id="ipc-form" class="ipc-form">
@@ -187,7 +199,7 @@
               <div id="ipc-preview" class="ipc-preview hidden" aria-live="polite"></div>
             </div>
           </section>
-          <section id="versions-panel" class="editor-panel hidden" data-editor-panel="history">
+          <section id="editor-panel-history" class="editor-panel hidden" role="tabpanel" aria-labelledby="editor-tab-history" data-editor-panel="history">
             <div class="panel-intro"><div><span class="eyebrow">REGISTRO DE CAMBIOS</span><h2>Historial de versiones</h2><p class="muted">Guardar borrador conserva la edición actual; publicar crea una copia independiente y muestra qué cambió frente a la versión anterior.</p></div><span class="panel-step">04</span></div>
             <div id="versions-list" class="versions-list"></div>
           </section>
@@ -207,26 +219,57 @@
     </form>
   </dialog>
 
+  <dialog id="item-view-dialog" class="modal">
+    <div class="modal-card modal-card-wide item-view-card">
+      <div class="modal-heading"><div><span class="eyebrow">FICHA DEL ELEMENTO</span><span id="item-view-section" class="item-view-section-label"></span><h2 id="item-view-title">Elemento</h2><p id="item-view-summary" class="muted"></p></div><button class="icon-button" type="button" data-close-dialog="item-view-dialog" aria-label="Cerrar">×</button></div>
+      <div id="item-view-content" class="item-view-content"></div>
+      <div class="modal-actions"><button class="button button-quiet" type="button" data-close-dialog="item-view-dialog">Cerrar</button><button id="item-view-edit" class="button button-primary" type="button">Editar elemento</button></div>
+    </div>
+  </dialog>
+
   <dialog id="item-dialog" class="modal">
-    <form id="item-form" class="modal-card modal-card-wide">
+    <form id="item-form" class="modal-card modal-card-wide" novalidate>
       <div class="modal-heading"><div><span class="eyebrow">CONTENIDO DEL PORTAFOLIO</span><h2 id="item-dialog-title">Nuevo elemento</h2><p class="muted">Completa la información y asigna las tarifas correspondientes.</p></div><button class="icon-button" type="button" data-close-dialog="item-dialog" aria-label="Cerrar">×</button></div>
       <input name="id" type="hidden">
-      <div class="form-grid">
-        <label>Sección<select name="section" id="item-section" required></select></label>
-        <label>Nombre<input name="name" maxlength="160" required placeholder="Nombre del servicio, paquete o examen"></label>
-        <label class="span-two">Descripción<textarea name="description" rows="2" placeholder="Descripción opcional"></textarea></label>
-        <label class="span-two">Horario e indicaciones<input name="schedule" maxlength="300" placeholder="Días, horas, jornada e indicaciones especiales"></label>
-        <div id="item-prices" class="span-two price-inputs"></div>
-        <input name="extra" type="hidden">
-        <div class="span-two component-toggle-wrap">
-          <label class="toggle-row"><input id="item-has-components" name="hasComponents" type="checkbox"><span><strong>Este servicio incluye una lista o varios componentes</strong><small>Úsalo para paquetes, paneles de exámenes, procedimientos agrupados o servicios con varios pasos.</small></span></label>
-        </div>
-        <div id="components-panel" class="span-two components-panel hidden">
-          <div class="components-heading"><div><h3>Componentes del servicio</h3><p class="field-help">Cada componente puede tener nombre, descripción y horario propios.</p></div><label>Formato<select name="listStyle"><option value="bullet">Viñetas</option><option value="number">Numeración</option></select></label></div>
-          <div id="components-list" class="components-list"></div>
-          <button id="add-component" class="button button-secondary" type="button">＋ Añadir componente</button>
-        </div>
-        <div class="span-two item-ipc-setting"><label class="toggle-row"><input id="item-apply-ipc" name="applyIPC" type="checkbox" checked><span><strong>Incluir este elemento en los ajustes IPC</strong><small>Desmárcalo si el precio debe permanecer sin ese ajuste.</small></span></label></div>
+      <div id="item-editor-tabs" class="item-editor-tabs" role="tablist" aria-label="Secciones del elemento">
+        <button id="item-tab-info" class="item-editor-tab active" type="button" role="tab" data-item-tab="info" aria-controls="item-panel-info" aria-selected="true"><span>01</span> Información</button>
+        <button id="item-tab-prices" class="item-editor-tab" type="button" role="tab" data-item-tab="prices" aria-controls="item-panel-prices" aria-selected="false" tabindex="-1"><span>02</span> Tarifas e IPC</button>
+        <button id="item-tab-components" class="item-editor-tab" type="button" role="tab" data-item-tab="components" aria-controls="item-panel-components" aria-selected="false" tabindex="-1"><span>03</span> Componentes</button>
+        <button id="item-tab-subservices" class="item-editor-tab" type="button" role="tab" data-item-tab="subservices" aria-controls="item-panel-subservices" aria-selected="false" tabindex="-1"><span>04</span> Adicionales</button>
+      </div>
+      <div class="item-editor-panels">
+        <section id="item-panel-info" class="item-editor-panel" role="tabpanel" aria-labelledby="item-tab-info" data-item-panel="info">
+          <div class="item-panel-intro"><strong>Datos principales</strong><p>Identifica el elemento y deja claras sus indicaciones. Los campos opcionales pueden quedar vacíos.</p></div>
+          <div class="form-grid">
+            <label>Sección<select name="section" id="item-section" required></select></label>
+            <label>Nombre<input name="name" maxlength="160" required placeholder="Nombre del servicio, paquete o examen"></label>
+            <label class="span-two">Descripción<textarea name="description" rows="3" placeholder="Descripción opcional"></textarea></label>
+            <label class="span-two">Horario e indicaciones<input name="schedule" maxlength="300" placeholder="Días, horas, jornada e indicaciones especiales"></label>
+          </div>
+          <input name="extra" type="hidden">
+        </section>
+        <section id="item-panel-prices" class="item-editor-panel hidden" role="tabpanel" aria-labelledby="item-tab-prices" data-item-panel="prices">
+          <div class="item-panel-intro"><strong>Una tarifa independiente por sede</strong><p>Registra Cúcuta y Ocaña por separado. Deja vacío o escribe N/A cuando no aplique; no se convertirá en cero.</p></div>
+          <div id="item-prices" class="price-inputs"></div>
+          <div class="item-ipc-setting"><label class="toggle-row"><input id="item-apply-ipc" name="applyIPC" type="checkbox" checked><span><strong>Incluir este elemento en los ajustes IPC</strong><small>Desmárcalo si el precio debe permanecer sin ese ajuste.</small></span></label></div>
+        </section>
+        <section id="item-panel-components" class="item-editor-panel hidden" role="tabpanel" aria-labelledby="item-tab-components" data-item-panel="components">
+          <div class="item-panel-intro"><strong>Componentes incluidos</strong><p>Úsalos para listar partes incluidas en un paquete, panel de exámenes o servicio compuesto. Cada uno puede tener subcomponentes.</p></div>
+          <label class="toggle-row item-feature-toggle"><input id="item-has-components" name="hasComponents" type="checkbox"><span><strong>Este elemento incluye componentes o una lista</strong><small>Activa esta opción para organizar los componentes que forman parte del elemento.</small></span></label>
+          <div id="components-panel" class="components-panel hidden">
+            <div class="components-heading"><div><h3>Componentes incluidos</h3><p class="field-help">Cada componente puede tener nombre, descripción y horario propios.</p></div><label>Formato<select name="listStyle"><option value="bullet">Viñetas</option><option value="number">Numeración</option></select></label></div>
+            <div id="components-list" class="components-list"></div>
+            <button id="add-component" class="button button-secondary" type="button">＋ Añadir componente</button>
+          </div>
+        </section>
+        <section id="item-panel-subservices" class="item-editor-panel hidden" role="tabpanel" aria-labelledby="item-tab-subservices" data-item-panel="subservices">
+          <div class="item-panel-intro"><strong>Adicionales opcionales</strong><p>Son servicios o exámenes relacionados, pero no están incluidos en el elemento principal y se cobran aparte.</p></div>
+          <label class="toggle-row item-feature-toggle"><input id="item-has-subservices" name="hasSubServices" type="checkbox"><span><strong>Este elemento ofrece adicionales</strong><small>Activa esta opción para registrar tarifas independientes de los adicionales.</small></span></label>
+          <div id="subservices-panel" class="subservices-panel hidden">
+            <div id="subservices-list" class="subservices-list"></div>
+            <button id="add-subservice" class="button button-secondary" type="button">＋ Añadir servicio o examen adicional</button>
+          </div>
+        </section>
       </div>
       <div class="modal-actions"><button class="button button-quiet" type="button" data-close-dialog="item-dialog">Cancelar</button><button class="button button-primary" type="submit">Guardar elemento</button></div>
     </form>
@@ -241,14 +284,47 @@
   </dialog>
 
   <template id="component-row-template">
-    <article class="component-row">
-      <header><strong class="component-row-title">Componente</strong><button class="text-button danger" type="button" data-remove-component>Quitar</button></header>
-      <div class="component-fields">
-        <label>Nombre<input data-component-field="name" maxlength="160" placeholder="Ej. Consulta de valoración"></label>
-        <label>Horario<input data-component-field="schedule" maxlength="300" placeholder="Días u horas, si aplica"></label>
-        <label class="span-two">Descripción<textarea data-component-field="description" rows="2" placeholder="Detalle opcional del componente"></textarea></label>
+    <details class="component-row">
+      <summary class="component-summary"><span><strong class="component-row-title">Componente</strong><small class="component-summary-meta">Completa descripción, horario y subcomponentes</small></span><span class="component-chevron" aria-hidden="true">⌄</span></summary>
+      <div class="component-row-body">
+        <div class="component-row-actions"><span class="field-help">Parte incluida en el elemento principal.</span><button class="text-button danger" type="button" data-remove-component>Eliminar componente</button></div>
+        <div class="component-fields">
+          <label>Nombre<input data-component-field="name" maxlength="160" placeholder="Ej. Consulta de valoración"></label>
+          <label>Horario<input data-component-field="schedule" maxlength="300" placeholder="Días u horas, si aplica"></label>
+          <label class="span-two">Descripción<textarea data-component-field="description" rows="2" placeholder="Detalle opcional del componente"></textarea></label>
+        </div>
+        <section class="component-subcomponents">
+          <header><div><strong>Subcomponentes</strong><p class="field-help">También forman parte de este componente.</p></div><button class="text-button" type="button" data-add-subcomponent>＋ Añadir subcomponente</button></header>
+          <div data-component-subcomponents></div>
+        </section>
       </div>
-    </article>
+    </details>
+  </template>
+  <template id="component-subcomponent-row-template">
+    <details class="component-subcomponent-row">
+      <summary class="component-subcomponent-summary"><strong class="component-subcomponent-title">Subcomponente</strong><span class="component-chevron" aria-hidden="true">⌄</span></summary>
+      <div class="component-subcomponent-body">
+        <div class="component-subcomponent-fields">
+          <label>Nombre<input data-subcomponent-field="name" maxlength="160" placeholder="Ej. Evaluación de seguimiento"></label>
+          <label>Horario<input data-subcomponent-field="schedule" maxlength="300" placeholder="Días u horas, si aplica"></label>
+          <label class="span-two">Descripción<textarea data-subcomponent-field="description" rows="2" placeholder="Detalle opcional"></textarea></label>
+        </div>
+        <button class="text-button danger" type="button" data-remove-subcomponent>Eliminar subcomponente</button>
+      </div>
+    </details>
+  </template>
+  <template id="subservice-row-template">
+    <details class="subservice-row">
+      <summary class="subservice-summary"><span><strong class="subservice-row-title">Adicional</strong><small class="subservice-summary-meta">Tarifas por sede y configuración IPC</small></span><span class="component-chevron" aria-hidden="true">⌄</span></summary>
+      <div class="subservice-row-content">
+        <div class="subservice-row-actions"><label class="subservice-ipc-toggle"><input type="checkbox" data-subservice-ipc checked> Incluir en IPC</label><button class="text-button danger" type="button" data-remove-subservice>Eliminar adicional</button></div>
+        <div class="subservice-fields">
+          <label>Nombre<input data-subservice-field="name" maxlength="160" placeholder="Ej. Test psicológico"></label>
+          <label class="span-two">Descripción<textarea data-subservice-field="description" rows="2" placeholder="Detalle opcional"></textarea></label>
+          <div class="subservice-prices span-two"></div>
+        </div>
+      </div>
+    </details>
   </template>
 </body>
 </html>
