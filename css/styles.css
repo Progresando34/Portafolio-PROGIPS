@@ -2460,3 +2460,57 @@ body.has-open-public-section .public-search{
   .public-logo-wrap{right:14px;bottom:10px;width:125px;height:42px}
   .public-logo{max-height:42px}
 }
+.public-cover-scroll{
+  position:absolute;
+  bottom:20px;
+  left:50%;
+  z-index:3;
+  display:grid;
+  width:42px;
+  height:42px;
+  place-items:center;
+  border:1px solid #ffffff85;
+  border-radius:50%;
+  background:#ffffff1f;
+  color:#fff;
+  cursor:pointer;
+  transform:translateX(-50%);
+  animation:public-cover-scroll-bob 1.8s ease-in-out infinite;
+  transition:background .2s ease,box-shadow .2s ease;
+}
+.public-cover-scroll:hover,.public-cover-scroll:focus-visible{
+  background:#ffffff35;
+  box-shadow:0 0 0 4px #ffffff20;
+}
+.public-cover-scroll svg{width:22px;height:22px}
+@keyframes public-cover-scroll-bob{
+  0%,100%{transform:translate(-50%,0)}
+  50%{transform:translate(-50%,6px)}
+}
+:root{--public-section-title-height:120px}
+.public-section[open] .public-section-title{
+  grid-template-rows:minmax(64px,1fr) 36px;
+  min-height:var(--public-section-title-height);
+  padding-top:5px;
+}
+.public-section[open] .public-section-columns{
+  min-height:36px;
+  padding:4px 16px;
+  font-size:15px;
+}
+.public-section[open] .public-section-columns span{text-align:center}
+#public-catalog-heading{
+  scroll-margin-top:calc(var(--public-header-height) + var(--public-search-offset) + var(--public-search-height) + 18px);
+}
+@media(max-width:760px){
+  :root{--public-section-title-height:96px}
+  .public-section[open] .public-section-title{
+    grid-template-rows:minmax(52px,1fr) 34px;
+    min-height:var(--public-section-title-height);
+  }
+  .public-section[open] .public-section-columns{
+    min-height:34px;
+    padding:3px 10px;
+    font-size:13px;
+  }
+}
