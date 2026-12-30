@@ -440,9 +440,14 @@ function openEditor(data) {
   $("#content-search").value = "";
   previewedIPC = null;
   field("id").value = data.id || "";
-  ["name", "site", "category", "year", "color", "description", "slug", "whatsappNumber"].forEach((key) => {
+  ["name", "site", "category", "year", "color", "description", "slug", "contactMessage"].forEach((key) => {
     field(key).value = data[key] ?? "";
   });
+  const siteDetails = data.siteDetails || {};
+  field("cucutaAddress").value = siteDetails.Cúcuta?.address || "";
+  field("cucutaHours").value = siteDetails.Cúcuta?.hours || "";
+  field("ocanaAddress").value = siteDetails.Ocaña?.address || "";
+  field("ocanaHours").value = siteDetails.Ocaña?.hours || "";
   $("#include-commercial-guide").checked = data.includeGuide !== false;
   renderSiteOptions(data.site || "");
   $("#editor-title").textContent = data.id ? (data.name || "Completa la información general") : "Nuevo portafolio";
@@ -1234,6 +1239,7 @@ function readForm() {
   const columns = currentData?.columns?.length ? currentData.columns : ["Tarifa"];
   const isNew = !field("id").value;
   const portfolioData = { ...currentData };
+  delete portfolioData.whatsappNumber;
   const selectedSite = field("site").value;
   const siteConfig = sites.find((site) => site.name === selectedSite);
   const guideFile = siteConfig
@@ -1245,7 +1251,17 @@ function readForm() {
     id,
     name,
     description: field("description").value.trim(),
-    whatsappNumber: field("whatsappNumber").value.replace(/\D/g, ""),
+    contactMessage: field("contactMessage").value.trim(),
+    siteDetails: {
+      Cúcuta: {
+        address: field("cucutaAddress").value.trim(),
+        hours: field("cucutaHours").value.trim()
+      },
+      Ocaña: {
+        address: field("ocanaAddress").value.trim(),
+        hours: field("ocanaHours").value.trim()
+      }
+    },
     site: field("site").value.trim(),
     includeGuide: $("#include-commercial-guide").checked,
     guideFile,
@@ -1288,7 +1304,7 @@ function snapshotChangeSummary(previous, current) {
     ["name", "Nombre"], ["description", "Descripción"], ["site", "Sede"],
     ["category", "Categoría"], ["year", "Año de vigencia"], ["color", "Color"],
     ["columns", "Columnas de tarifas"], ["includeGuide", "Configuración de guía comercial"],
-    ["guideFile", "Guía asociada"]
+    ["guideFile", "Guía asociada"], ["siteDetails", "Direcciones y horarios por sede"]
   ];
   const changedFields = portfolioFields
     .filter(([key]) => !sameSnapshotValue(previous[key], current[key]))
@@ -1415,6 +1431,7 @@ async function publishSnapshot(data, changeDescription) {
     name: data.name,
     description: data.description,
     site: data.site,
+    siteDetails: data.siteDetails || {},
     includeGuide: data.includeGuide !== false,
     guideFile: data.guideFile || "",
     category: data.category,
@@ -1426,7 +1443,7 @@ async function publishSnapshot(data, changeDescription) {
       percent, year, period, appliedAt
     })),
     slug: data.slug,
-    whatsappNumber: data.whatsappNumber || "",
+    contactMessage: data.contactMessage || "",
     isPublished: true,
     isArchived: false,
     publishedAt: serverTimestamp(),
@@ -1557,7 +1574,8 @@ async function restoreVersion(versionId, version) {
       color: isValidColorHex(version.color) ? version.color : DEFAULT_PORTFOLIO_COLOR,
       columns: Array.isArray(version.columns) && version.columns.length ? [...version.columns] : ["Tarifa"],
       sections: Array.isArray(version.sections) ? structuredClone(version.sections) : [],
-      whatsappNumber: version.whatsappNumber ?? currentData.whatsappNumber ?? "",
+      contactMessage: version.contactMessage ?? "",
+      siteDetails: version.siteDetails ?? currentData.siteDetails ?? {},
       ipcHistory: Array.isArray(version.priceAdjustments)
         ? version.priceAdjustments.map(({ percent, year, period, appliedAt }) => ({ percent, year, period, appliedAt }))
         : [],
@@ -1566,6 +1584,7 @@ async function restoreVersion(versionId, version) {
       updatedAt: serverTimestamp(),
       updatedBy: currentUser.uid
     };
+    delete data.whatsappNumber;
     await publishSnapshot(data, `Restauración de versión ${versionId}`);
     currentData = { ...data, updatedAt: new Date(), isPublished: true };
     openEditor(currentData);

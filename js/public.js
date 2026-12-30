@@ -5,6 +5,10 @@ import { iconSvg } from "./icons.js";
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const safe = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+const formatContactMessage = (value) => safe(value).replace(
+  /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,
+  (email) => `<a class="public-contact-email" href="mailto:${email}">${email}</a>`
+);
 const root = $("#public-content");
 const params = new URLSearchParams(location.search);
 const slug = params.get("slug");
@@ -25,8 +29,6 @@ let calculatorColumns = ["Tarifa"];
 let calculatorColumnLabels = new Map();
 let searchFrame = 0;
 let sectionTransitioning = false;
-let calculatorDrag = null;
-let suppressCalculatorClick = false;
 const legacyIcons = { "▦": "grid", "＋": "stethoscope", "◇": "package", "⚕": "flask", "◷": "clock", "✦": "sparkles" };
 const sectionIcon = (value) => legacyIcons[value] || value || "grid";
 const formatPrice = (value) => {
@@ -90,10 +92,11 @@ function isTextTariff(value) {
   return Boolean(raw && !/^N\/?A$/i.test(raw) && parsePrice(raw) === null);
 }
 
-function renderSitePriceCell(site, sitePrices, itemId, itemName, parentName = "", whatsappNumber = "", portfolioName = "", year = "") {
+function renderSitePriceCell(site, sitePrices, itemId, itemName, parentName = "", contactMessage = "", portfolioName = "", year = "") {
   const siteItemId = `${itemId}::${site}`;
   const prices = sitePrices[site] || {};
-  const whatsappDigits = String(whatsappNumber).replace(/\D/g, "");
+  const whatsappDigits = "";
+  const hasContactMessage = Boolean(String(contactMessage).trim());
   calculatorItems.set(siteItemId, {
     name: itemName,
     parentName,
@@ -104,12 +107,15 @@ function renderSitePriceCell(site, sitePrices, itemId, itemName, parentName = ""
   const values = Object.entries(prices)
     .filter(([, value]) => value !== "" && value !== null && value !== undefined)
     .map(([column, value]) => {
-      const needsInquiry = whatsappDigits.length >= 8 && isTextTariff(value);
+      const needsInquiry = false;
       const message = `Hola, quisiera consultar la tarifa del servicio "${itemName}"${parentName ? ` (adicional de ${parentName})` : ""}, sede ${site}, del portafolio "${portfolioName}"${year ? ` con vigencia ${year}` : ""}. La tarifa aparece como "${String(value).trim()}".`;
       const inquiryLink = needsInquiry
         ? `<a class="public-whatsapp-link" href="https://wa.me/${whatsappDigits}?text=${encodeURIComponent(message)}" target="_blank" rel="noopener noreferrer" aria-label="Consultar por WhatsApp la tarifa de ${safe(itemName)} para ${safe(site)}" title="Consultar esta tarifa por WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884"/></svg></a>`
         : "";
-      return `<div class="public-price"><span>${safe(column)}</span><div class="public-price-value"><strong>${safe(displayPrice(value))}</strong>${inquiryLink}</div></div>`;
+      const inquiryButton = hasContactMessage && isTextTariff(value)
+        ? `<button class="public-contact-trigger" type="button" data-contact-message-trigger aria-label="Ver mensaje para consultar la tarifa de ${safe(itemName)}${parentName ? `, adicional de ${safe(parentName)}` : ""} en ${safe(site)}" title="Ver mensaje de consulta"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></button>`
+        : "";
+      return `<div class="public-price"><span>${safe(column)}</span><div class="public-price-value"><strong>${safe(displayPrice(value))}</strong>${inquiryButton}</div></div>`;
     })
     .join("");
   return `<div class="public-site-price" role="cell"><div class="public-prices">${values || '<div class="public-price-empty">Tarifa pendiente</div>'}</div><button class="calc-add-button" type="button" data-calc-add="${safe(siteItemId)}">Agregar ${safe(site)}</button></div>`;
@@ -173,12 +179,28 @@ function renderPortfolio(root, data) {
   const ipcNote = latestAdjustment
     ? `<aside class="public-ipc-note"><span class="icon-box">${iconSvg("activity")}</span><div><strong>Tarifas ajustadas por IPC</strong><p>${safe(latestAdjustment.percent)}% · ${safe(latestAdjustment.period)} ${safe(latestAdjustment.year)}${appliedDate ? ` · Aplicado el ${safe(appliedDate)}` : ""}</p></div></aside>`
     : "";
+  const siteDetails = data.siteDetails || {};
+  const normalizeSiteKey = (value) => String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+  const normalizedSiteDetails = new Map(
+    Object.entries(siteDetails).map(([site, details]) => [normalizeSiteKey(site), details])
+  );
+  const siteDetailsMarkup = PORTFOLIO_SITES.map((site) => {
+    const siteKey = normalizeSiteKey(site);
+    const details = siteDetails[site] || normalizedSiteDetails.get(siteKey) || {};
+    const address = details.address || details.direccion || data[`${siteKey}Address`] || data[`${siteKey}Direccion`] || "";
+    const hours = details.hours || details.horario || data[`${siteKey}Hours`] || data[`${siteKey}Horario`] || "";
+    if (!address && !hours) return "";
+    return `<article class="public-location-card"><h3>${safe(site)}</h3>${address ? `<p><strong>Dirección</strong><span>${safe(address)}</span></p>` : ""}${hours ? `<p><strong>Horario</strong><span>${safe(hours)}</span></p>` : ""}</article>`;
+  }).join("");
+  const siteDetailsSection = siteDetailsMarkup
+    ? `<section class="public-locations" aria-label="Direcciones y horarios">${siteDetailsMarkup}</section>`
+    : "";
   const sections = (data.sections || []).map((section, index) => {
     const items = (section.items || []).map((item, itemIndex) => {
       const calcId = `service-${section.id || index}-${item.id || itemIndex}`;
       const itemSitePrices = resolveSitePrices(item.sitePrices, item.prices, data.site);
       const prices = PORTFOLIO_SITES.map((site) => renderSitePriceCell(
-        site, itemSitePrices, calcId, item.name || "Servicio", "", data.whatsappNumber, data.name, data.year
+        site, itemSitePrices, calcId, item.name || "Servicio", "", data.contactMessage
       )).join("");
       const components = item.components?.length ? item.components : (item.list || []).map((name) => ({ name }));
       const componentItems = components.map((component) => {
@@ -198,9 +220,7 @@ function renderPortfolio(root, data) {
           subServiceId,
           subService.name || "Adicional",
           item.name || "Servicio",
-          data.whatsappNumber,
-          data.name,
-          data.year
+          data.contactMessage
         )).join("");
         return `<article class="public-related-service" role="row"><div class="public-related-service-name" role="cell"><span class="public-additional-label">Adicional</span><strong>${safe(subService.name || "Adicional")}</strong>${subService.description ? `<p>${safe(subService.description)}</p>` : ""}</div>${subServicePrices}</article>`;
       }).join("");
@@ -226,26 +246,38 @@ function renderPortfolio(root, data) {
           <strong>${safe(section.name)}</strong>
           <small class="public-section-count">${itemCount} ${itemCount === 1 ? "servicio" : "servicios"} disponibles</small>
         </span>
+        <div class="public-section-columns" role="group" aria-label="Tarifas por sede">
+          <span>Servicio o examen</span><span>Cúcuta</span><span>Ocaña</span>
+        </div>
         <span class="public-section-chevron" aria-hidden="true"></span>
       </summary>
       <div class="public-section-items">
         <div class="public-price-table" role="table" aria-label="Servicios y tarifas por sede">
-          <div class="public-price-table-header" role="row"><span role="columnheader">Servicio o examen</span><span role="columnheader">Cúcuta</span><span role="columnheader">Ocaña</span></div>
           <div class="public-price-table-body" role="rowgroup">${items || '<p class="public-section-empty">Aún no hay servicios en esta sección.</p>'}</div>
         </div>
       </div>
     </details>`;
   }).join("");
-  const calculator = `<aside id="calc-widget" class="calc-widget" aria-label="Calculadora de tarifas"><button id="calc-toggle" class="calc-launch" type="button" title="Arrastra para mover la calculadora" aria-expanded="false" aria-controls="calc-panel" aria-label="Abrir calculadora de tarifas"><span class="calc-launch-icon">${iconSvg("calculator")}</span><span class="calc-launch-copy"><strong>Arma tu estimado</strong><small><span id="calc-count">0</span> servicios seleccionados</small></span><strong id="calc-mini-total" class="calc-mini-total">Dos sedes</strong><span id="calc-badge" class="calc-launch-badge">0</span></button><section id="calc-panel" class="calc-panel hidden" aria-label="Resumen de tu estimado"><header class="calc-panel-head" title="Arrastra para mover la calculadora"><div><span class="eyebrow">TU SELECCIÓN</span><h2>Estimado de servicios</h2></div><button id="calc-close" class="calc-close" type="button" aria-label="Minimizar calculadora">×</button></header><label id="calc-column-field" class="calc-column-field">Modalidad de tarifa<select id="calc-column-select">${calculatorColumns.map((column) => `<option value="${safe(column)}">${safe(calculatorColumnLabels.get(column))}</option>`).join("")}</select></label><ul id="calc-lines" class="calc-lines"></ul><div class="calc-totals"><div><span>Cúcuta</span><strong id="calc-total-cucuta">${formatCurrency(0)}</strong></div><div><span>Ocaña</span><strong id="calc-total-ocana">${formatCurrency(0)}</strong></div></div><p class="calc-disclaimer">Estimado independiente para cada sede. Confirma tarifas y disponibilidad con nuestro equipo.</p><button id="calc-clear" class="calc-clear" type="button">Vaciar selección</button></section></aside>`;
+  const calculator = `<aside id="calc-widget" class="calc-widget" aria-label="Calculadora de tarifas"><button id="calc-toggle" class="calc-launch" type="button" aria-expanded="false" aria-controls="calc-panel" aria-label="Abrir calculadora de tarifas"><span class="calc-launch-icon">${iconSvg("calculator")}</span><span class="calc-launch-copy"><strong>Arma tu estimado</strong><small><span id="calc-count">0</span> servicios seleccionados</small></span><strong id="calc-mini-total" class="calc-mini-total">Dos sedes</strong><span id="calc-badge" class="calc-launch-badge">0</span></button><section id="calc-panel" class="calc-panel hidden" aria-label="Resumen de tu estimado"><header class="calc-panel-head"><div><span class="eyebrow">TU SELECCIÓN</span><h2>Estimado de servicios</h2></div><button id="calc-close" class="calc-close" type="button" aria-label="Minimizar calculadora">×</button></header><label id="calc-column-field" class="calc-column-field">Modalidad de tarifa<select id="calc-column-select">${calculatorColumns.map((column) => `<option value="${safe(column)}">${safe(calculatorColumnLabels.get(column))}</option>`).join("")}</select></label><ul id="calc-lines" class="calc-lines"></ul><div class="calc-totals"><div><span>Cúcuta</span><strong id="calc-total-cucuta">${formatCurrency(0)}</strong></div><div><span>Ocaña</span><strong id="calc-total-ocana">${formatCurrency(0)}</strong></div></div><p class="calc-disclaimer">Estimado independiente para cada sede. Confirma tarifas y disponibilidad con nuestro equipo.</p><button id="calc-clear" class="calc-clear" type="button">Vaciar selección</button></section></aside>`;
+  const contactDialog = `<dialog id="public-contact-dialog" class="public-contact-dialog" aria-labelledby="public-contact-title"><div class="public-contact-dialog-content"><header><span class="public-contact-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></span><button class="public-contact-dialog-close" type="button" data-contact-dialog-close aria-label="Cerrar mensaje">×</button></header><h2 id="public-contact-title">Mensaje para consultas de tarifas</h2><p id="public-contact-message">${formatContactMessage(data.contactMessage || "")}</p><button class="button button-primary" type="button" data-contact-dialog-close>Entendido</button></div></dialog>`;
   const portfolioLink = `public.html?slug=${encodeURIComponent(data.slug || slug)}&view=portfolio`;
   const guideLink = data.includeGuide !== false
     ? `<nav class="public-view-switcher" aria-label="Acceso a la guía comercial"><a class="public-guide-link" href="opcion.html?slug=${encodeURIComponent(data.slug || slug)}"><span class="public-guide-icon">${iconSvg("document")}</span><span><strong>Consultar guía comercial</strong><small>Elige la sede: Cúcuta u Ocaña</small></span><span aria-hidden="true">→</span></a></nav>`
     : "";
-  root.innerHTML = `${guideLink}<header class="public-cover"><div class="public-cover-copy"><span class="public-kicker">PORTAFOLIO DE SERVICIOS</span><h1>${safe(data.name)}</h1>${data.description ? `<p>${safe(data.description)}</p>` : ""}<div class="public-meta"><span>Cúcuta</span><span>Ocaña</span><span>${safe(data.category)}</span><span>Vigencia ${safe(data.year)}</span></div></div><div class="public-logo-wrap">${logo}</div></header>${ipcNote}<section class="public-catalog"><div class="public-catalog-heading"><div><span class="eyebrow">EXPLORA EL PORTAFOLIO</span><h2>Servicios y tarifas</h2><p class="muted">Las tarifas se muestran por separado para Cúcuta y Ocaña.</p></div></div><label class="public-search"><span class="sr-only">Buscar servicio</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input id="public-search" type="search" placeholder="Buscar servicio o examen"><small id="public-result-count"></small></label><div id="public-sections">${sections || '<section class="error-card"><p>Este portafolio no tiene secciones publicadas.</p></section>'}</div><p id="public-no-results" class="public-no-results hidden">No encontramos servicios con esa búsqueda.</p></section>${calculator}`;
+  root.innerHTML = `${guideLink}<header class="public-cover"><div class="public-cover-copy"><span class="public-kicker">PORTAFOLIO DE SERVICIOS</span><h1>${safe(data.name)}</h1>${data.description ? `<p>${safe(data.description)}</p>` : ""}<div class="public-meta"><span>Cúcuta</span><span>Ocaña</span><span>${safe(data.category)}</span><span>Vigencia ${safe(data.year)}</span></div></div><div class="public-logo-wrap">${logo}</div></header>${siteDetailsSection}${ipcNote}<section class="public-catalog"><div class="public-catalog-heading"><div><span class="eyebrow">EXPLORA EL PORTAFOLIO</span><h2>Servicios y tarifas</h2><p class="muted">Las tarifas se muestran por separado para Cúcuta y Ocaña.</p></div></div><label class="public-search"><span class="sr-only">Buscar servicio</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input id="public-search" type="search" placeholder="Buscar servicio o examen"><small id="public-result-count"></small></label><div id="public-sections">${sections || '<section class="error-card"><p>Este portafolio no tiene secciones publicadas.</p></section>'}</div><p id="public-no-results" class="public-no-results hidden">No encontramos servicios con esa búsqueda.</p></section>${calculator}`;
+  root.querySelector(".public-kicker")?.remove();
+  root.querySelector(".public-meta")?.remove();
+  root.insertAdjacentHTML("beforeend", contactDialog);
   const searchLabel = $("#public-search").closest(".public-search");
   const searchBox = document.createElement("div");
   searchBox.className = "public-search";
   const searchIcon = searchLabel.querySelector("svg");
+  const searchIconButton = document.createElement("button");
+  searchIconButton.className = "public-search-icon-button";
+  searchIconButton.type = "button";
+  searchIconButton.setAttribute("aria-label", "Enfocar búsqueda");
+  searchIconButton.append(searchIcon);
+  searchIconButton.addEventListener("click", () => $("#public-search").focus());
   const searchInputLabel = document.createElement("label");
   searchInputLabel.className = "sr-only";
   searchInputLabel.htmlFor = "public-search";
@@ -255,7 +287,7 @@ function renderPortfolio(root, data) {
   searchNavigation.setAttribute("role", "group");
   searchNavigation.setAttribute("aria-label", "Navegar por los resultados");
   searchNavigation.innerHTML = '<button id="public-search-prev" class="public-search-arrow" type="button" data-search-step="-1" aria-label="Resultado anterior" title="Resultado anterior" disabled>↑</button><span id="public-search-position" class="public-search-position" aria-live="polite">0 / 0</span><button id="public-search-next" class="public-search-arrow" type="button" data-search-step="1" aria-label="Resultado siguiente" title="Resultado siguiente" disabled>↓</button>';
-  searchBox.append(searchIcon, searchInputLabel, $("#public-search"), $("#public-result-count"), searchNavigation);
+  searchBox.append(searchIconButton, searchInputLabel, $("#public-search"), $("#public-result-count"), searchNavigation);
   searchLabel.replaceWith(searchBox);
   $$("[data-public-info-popover]", root).forEach((popover) => {
     const trigger = $$("[data-info-trigger]", root).find((button) => button.dataset.infoTrigger === popover.id);
@@ -299,27 +331,18 @@ function renderPortfolio(root, data) {
     publicSectionItemCache.set(section, items);
     items.forEach((item) => publicSearchText.set(item, item.textContent.toLocaleLowerCase("es")));
   });
-  $("#calc-widget").addEventListener("pointerdown", beginCalculatorDrag);
-  $("#calc-widget").addEventListener("pointermove", moveCalculatorDrag);
-  $("#calc-widget").addEventListener("pointerup", endCalculatorDrag);
-  $("#calc-widget").addEventListener("pointercancel", endCalculatorDrag);
-  window.addEventListener("resize", clampCalculatorToViewport);
   if (calculatorColumns.length < 2) $("#calc-column-field").classList.add("hidden");
   renderCalculator();
 }
 
-function setCalculatorOpen(open, anchor = null) {
+function setCalculatorOpen(open) {
   const panel = $("#calc-panel");
   const toggle = $("#calc-toggle");
   const widget = $("#calc-widget");
   if (open) {
-    widget.classList.add("is-opening");
     panel.classList.remove("hidden", "is-closing");
     widget.classList.add("is-open");
     toggle.setAttribute("aria-expanded", "true");
-    if (anchor) positionCalculatorBeside(anchor);
-    else clampCalculatorToViewport();
-    requestAnimationFrame(() => widget.classList.remove("is-opening"));
     return;
   }
   if (panel.classList.contains("hidden") || panel.classList.contains("is-closing")) return;
@@ -335,224 +358,38 @@ function setCalculatorOpen(open, anchor = null) {
   panel.addEventListener("animationend", finishClose);
 }
 
-function calculatorTopBoundary() {
-  const header = $(".public-topbar");
-  return Math.max(8, (header?.getBoundingClientRect().height || 70) + 12);
-}
-
-function setCalculatorPosition(left, top, rect = $("#calc-widget").getBoundingClientRect()) {
-  const widget = $("#calc-widget");
-  const margin = 8;
-  const maxLeft = Math.max(margin, window.innerWidth - rect.width - margin);
-  const maxTop = Math.max(calculatorTopBoundary(), window.innerHeight - rect.height - margin);
-  widget.style.left = `${Math.max(margin, Math.min(left, maxLeft))}px`;
-  widget.style.top = `${Math.max(calculatorTopBoundary(), Math.min(top, maxTop))}px`;
-  widget.style.right = "auto";
-  widget.style.bottom = "auto";
-}
-
-function positionCalculatorBeside(element) {
-  const widget = $("#calc-widget");
-  const anchor = element.getBoundingClientRect();
-  const rect = widget.getBoundingClientRect();
-  const margin = 12;
-  const rightSide = anchor.right + margin;
-  const leftSide = anchor.left - rect.width - margin;
-  const left = rightSide + rect.width <= window.innerWidth - margin
-    ? rightSide
-    : leftSide >= margin
-      ? leftSide
-      : anchor.left + anchor.width / 2 - rect.width / 2;
-  setCalculatorPosition(left, anchor.top, rect);
-}
-
-function clampCalculatorToViewport() {
-  const widget = $("#calc-widget");
-  if (!widget) return;
-  if (!widget.style.left || !widget.style.top) {
-    if (widget.classList.contains("is-open")) {
-      const rect = widget.getBoundingClientRect();
-      const maxTop = Math.max(calculatorTopBoundary(), window.innerHeight - rect.height - 8);
-      if (rect.top < calculatorTopBoundary() || rect.bottom > window.innerHeight - 8) {
-        setCalculatorPosition(rect.left, Math.max(calculatorTopBoundary(), maxTop), rect);
-      }
-    }
-    return;
-  }
-  const rect = widget.getBoundingClientRect();
-  setCalculatorPosition(rect.left, rect.top, rect);
-}
-
-function beginCalculatorDrag(event) {
-  const dragHandle = event.target.closest("#calc-toggle, .calc-panel-head");
-  if (!dragHandle || (event.target.closest("button") && !event.target.closest("#calc-toggle"))) return;
-  const widget = $("#calc-widget");
-  const rect = widget.getBoundingClientRect();
-  calculatorDrag = {
-    pointerId: event.pointerId,
-    startX: event.clientX,
-    startY: event.clientY,
-    left: rect.left,
-    top: rect.top,
-    handle: dragHandle,
-    moved: false
-  };
-  dragHandle.setPointerCapture(event.pointerId);
-}
-
-function moveCalculatorDrag(event) {
-  if (!calculatorDrag || event.pointerId !== calculatorDrag.pointerId) return;
-  const deltaX = event.clientX - calculatorDrag.startX;
-  const deltaY = event.clientY - calculatorDrag.startY;
-  if (!calculatorDrag.moved && Math.hypot(deltaX, deltaY) < 5) return;
-  calculatorDrag.moved = true;
-  const widget = $("#calc-widget");
-  const rect = widget.getBoundingClientRect();
-  setCalculatorPosition(calculatorDrag.left + deltaX, calculatorDrag.top + deltaY, rect);
-}
-
-function endCalculatorDrag(event) {
-  if (!calculatorDrag || event.pointerId !== calculatorDrag.pointerId) return;
-  if (calculatorDrag.moved) {
-    suppressCalculatorClick = true;
-    setTimeout(() => { suppressCalculatorClick = false; }, 120);
-  }
-  calculatorDrag = null;
-}
-
 function getPublicSections() {
   return $$("#public-sections > [data-public-section]");
 }
 
-function getSectionPositions(sections) {
-  return new Map(sections.map((section) => [section, section.getBoundingClientRect()]));
+function syncPublicSectionState() {
+  document.body.classList.toggle(
+    "has-open-public-section",
+    getPublicSections().some((section) => section.open && !section.hidden)
+  );
 }
 
-function waitForPaint() {
-  return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-}
-
-function animateSectionReflow(sections, initialPositions) {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return Promise.resolve();
-  const animations = [];
-  sections.forEach((section) => {
-    if (typeof section.animate !== "function") return;
-    const first = initialPositions.get(section);
-    const last = section.getBoundingClientRect();
-    if (!first) return;
-    const deltaX = first.left - last.left;
-    const deltaY = first.top - last.top;
-    if (Math.abs(deltaX) < 1 && Math.abs(deltaY) < 1) return;
-    const computedTransform = getComputedStyle(section).transform;
-    const baseTransform = computedTransform === "none" ? "" : ` ${computedTransform}`;
-    const finalTransform = computedTransform === "none" ? "translate(0, 0)" : computedTransform;
-    const startTransform = `translate(${deltaX}px, ${deltaY}px)${baseTransform}`;
-    const keyframes = [
-      { transform: startTransform, offset: 0 },
-      ...(section.classList.contains("is-flying")
-        ? [{ transform: `translate(${deltaX * 0.55}px, ${deltaY * 0.55 - 34}px)${baseTransform}`, offset: 0.55 }]
-        : []),
-      { transform: finalTransform, offset: 1 }
-    ];
-    animations.push(section.animate(keyframes, {
-      duration: 560,
-      easing: "cubic-bezier(0.45, 0, 0.55, 1)"
-    }).finished);
-  });
-  return Promise.all(animations).then(() => undefined);
-}
-
-async function moveSectionToEndAndOpen(section) {
-  const sections = getPublicSections();
-  const initialPositions = getSectionPositions(sections);
-  section.classList.add("is-moving-to-end", "is-flying");
-  section.setAttribute("aria-busy", "true");
-  try {
-    await animateSectionReflow(sections, initialPositions);
-    section.open = true;
-    await waitForPaint();
-    const headerHeight = $(".public-topbar")?.getBoundingClientRect().height || 70;
-    const search = $(".public-search");
-    const searchTop = search ? Number.parseFloat(getComputedStyle(search).top) || headerHeight : headerHeight;
-    const searchHeight = search?.getBoundingClientRect().height || 0;
-    const topOffset = Math.max(headerHeight, searchTop + searchHeight + 16);
-    const targetTop = Math.max(0, window.scrollY + section.getBoundingClientRect().top - topOffset);
-    window.scrollTo({
-      top: targetTop,
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"
-    });
-  } finally {
-    section.classList.remove("is-moving-to-end", "is-flying");
-    section.removeAttribute("aria-busy");
-  }
-}
-
-async function closeSectionAndReturn(section) {
-  const content = section.querySelector(".public-section-items");
-  const canAnimate = !window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    && typeof content?.animate === "function";
-  const contentStyle = content ? getComputedStyle(content) : null;
-  const contentAnimation = canAnimate
-    ? content.animate([
-      {
-        height: `${content.getBoundingClientRect().height}px`,
-        paddingTop: contentStyle.paddingTop,
-        paddingBottom: contentStyle.paddingBottom,
-        opacity: 1,
-        transform: "translateY(0)",
-        overflow: "clip",
-        boxSizing: "border-box"
-      },
-      {
-        height: "0px",
-        paddingTop: "0px",
-        paddingBottom: "0px",
-        opacity: 0,
-        transform: "translateY(-7px)",
-        overflow: "clip",
-        boxSizing: "border-box"
-      }
-    ], { duration: 360, easing: "cubic-bezier(0.45, 0, 0.55, 1)", fill: "both" })
-    : null;
-  section.setAttribute("aria-busy", "true");
-  try {
-    if (contentAnimation) await contentAnimation.finished;
-    section.classList.add("is-moving-to-end");
-    section.open = false;
-    await waitForPaint();
-    const positionBeforeReturn = new Map([[section, section.getBoundingClientRect()]]);
-    section.classList.add("is-flying");
-    section.classList.remove("is-moving-to-end");
-    await animateSectionReflow([section], positionBeforeReturn);
-  } finally {
-    contentAnimation?.cancel();
-    section.classList.remove("is-moving-to-end", "is-flying");
-    section.removeAttribute("aria-busy");
-  }
-}
-
-async function togglePublicSection(section) {
+function togglePublicSection(section) {
   if (sectionTransitioning) return;
   sectionTransitioning = true;
   updateSearchNavigationControls();
   try {
-    if (section.open) {
-      await closeSectionAndReturn(section);
-      return;
+    if (!section.open) {
+      getPublicSections().forEach((other) => {
+        if (other !== section && other.open) other.open = false;
+      });
     }
-    for (const other of getPublicSections()) {
-      if (other !== section && other.open) await closeSectionAndReturn(other);
-    }
-    await moveSectionToEndAndOpen(section);
+    section.open = !section.open;
   } finally {
     sectionTransitioning = false;
+    syncPublicSectionState();
     updateSearchNavigationControls();
   }
 }
 
 function renderCalculator() {
   const column = $("#calc-column-select")?.value || calculatorColumns[0];
-  const lines = [...calculatorSelection.entries()];
+  const lines = [...calculatorSelection.entries()].reverse();
   const units = lines.reduce((total, [, quantity]) => total + quantity, 0);
   const totals = Object.fromEntries(PORTFOLIO_SITES.map((site) => {
     const total = lines.reduce((result, [id, quantity]) => {
@@ -581,7 +418,7 @@ function renderCalculator() {
       const price = parsePrice(item?.prices?.[column]);
       const subtotal = price === null ? "Pendiente" : formatCurrency(price * quantity);
       const canAdd = price !== null;
-      return `<li class="calc-line${item?.isAdditional ? " calc-line-additional" : ""}"><div class="calc-line-copy"><strong>${safe(item?.name || "Servicio")}</strong><small>${item?.isAdditional ? `Adicional de ${safe(item.parentName)} · ` : ""}${safe(item?.site)} · ${quantity} ${quantity === 1 ? "unidad" : "unidades"}</small></div><div class="calc-quantity"><button type="button" data-calc-step="-1" data-calc-id="${safe(id)}" aria-label="Quitar una unidad">−</button><span>${quantity}</span><button type="button" data-calc-step="1" data-calc-id="${safe(id)}" aria-label="Agregar una unidad"${canAdd ? "" : " disabled"}>+</button></div><div class="calc-line-site-totals"><span><small>${safe(item?.site)}</small><strong>${subtotal}</strong></span></div></li>`;
+      return `<li class="calc-line${item?.isAdditional ? " calc-line-additional" : ""}" data-calc-line><div class="calc-line-copy"><strong>${safe(item?.name || "Servicio")}</strong><small>${item?.isAdditional ? `Adicional de ${safe(item.parentName)} · ` : ""}${safe(item?.site)} · ${quantity} ${quantity === 1 ? "unidad" : "unidades"}</small></div><div class="calc-line-actions"><div class="calc-quantity"><button type="button" data-calc-step="-1" data-calc-id="${safe(id)}" aria-label="Quitar una unidad">−</button><span>${quantity}</span><button type="button" data-calc-step="1" data-calc-id="${safe(id)}" aria-label="Agregar una unidad"${canAdd ? "" : " disabled"}>+</button></div><button class="calc-remove" type="button" data-calc-remove="${safe(id)}" aria-label="Quitar ${safe(item?.name || "servicio")} completo" title="Quitar elemento">×</button></div><div class="calc-line-site-totals"><span><small>${safe(item?.site)}</small><strong>${subtotal}</strong></span></div></li>`;
     }).join("")
     : '<li class="calc-empty">Agrega servicios desde el portafolio y aquí verás tu estimado.</li>';
   $$("#public-sections [data-calc-add]").forEach((button) => {
@@ -595,6 +432,42 @@ function renderCalculator() {
       ? (quantity ? `Agregar otra ${item.site} (${quantity})` : `Agregar ${item.site}`)
       : `Tarifa pendiente · ${item?.site || ""}`;
   });
+}
+
+function animateCalculatorAdd(source) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || typeof Element.prototype.animate !== "function") return;
+  const target = $("#calc-lines .calc-line");
+  if (!target) return;
+  const originRect = source.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
+  const startX = originRect.left + originRect.width / 2;
+  const startY = originRect.top + originRect.height / 2;
+  const endX = targetRect.left + Math.min(targetRect.width / 2, 110);
+  const endY = targetRect.top + targetRect.height / 2;
+  const deltaX = endX - startX;
+  const deltaY = endY - startY;
+  const arc = Math.max(110, Math.min(190, Math.hypot(deltaX, deltaY) * .24));
+  const point = (progress, rise, scale, rotation) => ({
+    transform: `translate(calc(-50% + ${deltaX * progress}px), calc(-50% + ${deltaY * progress - arc * rise}px)) scale(${scale}) rotate(${rotation}deg)`,
+    opacity: 1 - progress * .72,
+    offset: progress
+  });
+  const token = document.createElement("span");
+  token.className = "calc-flight-token";
+  token.setAttribute("aria-hidden", "true");
+  token.innerHTML = iconSvg("package");
+  token.style.left = `${startX}px`;
+  token.style.top = `${startY}px`;
+  document.body.append(token);
+  const animation = token.animate([
+    { transform: "translate(-50%, -50%) scale(1) rotate(0deg)", opacity: 1, offset: 0 },
+    point(.25, .75, .96, 5),
+    point(.5, 1, .86, 11),
+    point(.75, .75, .66, 18),
+    { transform: `translate(calc(-50% + ${deltaX}px), calc(-50% + ${deltaY}px)) scale(.25) rotate(24deg)`, opacity: 0, offset: 1 }
+  ], { duration: 1180, easing: "cubic-bezier(.42,0,.24,1)" });
+  animation.onfinish = () => token.remove();
+  animation.oncancel = () => token.remove();
 }
 
 function openPublicInfoPopover(trigger, popover) {
@@ -734,6 +607,7 @@ root.addEventListener("input", (event) => {
       if (term && sectionMatches) section.open = true;
       visibleCount += sectionMatches;
     });
+    syncPublicSectionState();
     searchResults = matches;
     $("#public-result-count").textContent = `${visibleCount} ${visibleCount === 1 ? "resultado" : "resultados"}`;
     $("#public-no-results").classList.toggle("hidden", !term || visibleCount > 0);
@@ -746,6 +620,17 @@ root.addEventListener("change", (event) => {
 window.addEventListener("resize", repositionPublicInfoPopovers);
 window.addEventListener("scroll", repositionPublicInfoPopovers, true);
 root.addEventListener("click", (event) => {
+  const contactTrigger = event.target.closest("[data-contact-message-trigger]");
+  if (contactTrigger) {
+    const dialog = $("#public-contact-dialog");
+    if (!dialog.open) dialog.showModal();
+    return;
+  }
+  const contactDialog = $("#public-contact-dialog");
+  if (event.target.closest("[data-contact-dialog-close]") || event.target === contactDialog) {
+    contactDialog.close();
+    return;
+  }
   const searchStep = event.target.closest("[data-search-step]");
   if (searchStep) {
     void navigateSearchResult(Number(searchStep.dataset.searchStep));
@@ -762,7 +647,6 @@ root.addEventListener("click", (event) => {
     return;
   }
   if (event.target.closest("#calc-toggle")) {
-    if (suppressCalculatorClick) return;
     setCalculatorOpen($("#calc-panel").classList.contains("hidden"));
     return;
   }
@@ -785,16 +669,29 @@ root.addEventListener("click", (event) => {
     const current = calculatorSelection.get(id) || 0;
     const next = current + Number(step.dataset.calcStep);
     if (next <= 0) calculatorSelection.delete(id);
-    else calculatorSelection.set(id, next);
+    else {
+      if (Number(step.dataset.calcStep) > 0) calculatorSelection.delete(id);
+      calculatorSelection.set(id, next);
+    }
     renderCalculator();
     return;
   }
   const add = event.target.closest("[data-calc-add]");
   if (add && !add.disabled) {
     const id = add.dataset.calcAdd;
-    calculatorSelection.set(id, (calculatorSelection.get(id) || 0) + 1);
+    const quantity = (calculatorSelection.get(id) || 0) + 1;
+    calculatorSelection.delete(id);
+    calculatorSelection.set(id, quantity);
     renderCalculator();
-    setCalculatorOpen(true, add);
+    setCalculatorOpen(true);
+    requestAnimationFrame(() => animateCalculatorAdd(add));
+    return;
+  }
+  const remove = event.target.closest("[data-calc-remove]");
+  if (remove) {
+    calculatorSelection.delete(remove.dataset.calcRemove);
+    renderCalculator();
+    return;
   }
 });
 loadPublicPortfolio();

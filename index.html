@@ -172,7 +172,22 @@
               <label>Color de identidad<span class="color-field"><input name="color" type="color" value="#639a33"><span>Color principal del portafolio</span></span></label>
               <label class="include-guide-option"><span>Guía comercial</span><span class="checkbox-field"><input name="includeGuide" id="include-commercial-guide" type="checkbox" checked><span>Incluir opción para abrir la guía comercial en el enlace público</span></span></label>
               <label class="span-two">Descripción<textarea name="description" rows="3" maxlength="500" placeholder="Describe brevemente el alcance de esta tarifa"></textarea></label>
-              <label>WhatsApp para consultas de tarifas<input name="whatsappNumber" type="tel" inputmode="numeric" pattern="[0-9]{8,15}" maxlength="15" placeholder="573001234567"><small class="field-help">Código de país y número, solo dígitos. Los precios por definir mostrarán un acceso directo a este contacto.</small></label>
+              <label class="span-two">Mensaje para consultas de tarifas<textarea name="contactMessage" rows="3" maxlength="600" placeholder="Escribe el mensaje que quieres mostrar cuando consulten una tarifa por definir"></textarea><small class="field-help">Los precios con texto mostrarán un botón de correo que abrirá este mensaje. Los campos vacíos y «N/A» no mostrarán el botón.</small></label>
+              <fieldset class="site-details-fieldset span-two">
+                <legend>Dirección y horario por sede</legend>
+                <div class="site-details-grid">
+                  <section class="site-details-card">
+                    <h3>Cúcuta</h3>
+                    <label>Dirección<textarea name="cucutaAddress" rows="2" maxlength="300" placeholder="Dirección de atención en Cúcuta"></textarea></label>
+                    <label>Horario<textarea name="cucutaHours" rows="2" maxlength="300" placeholder="Días y horas de atención"></textarea></label>
+                  </section>
+                  <section class="site-details-card">
+                    <h3>Ocaña</h3>
+                    <label>Dirección<textarea name="ocanaAddress" rows="2" maxlength="300" placeholder="Dirección de atención en Ocaña"></textarea></label>
+                    <label>Horario<textarea name="ocanaHours" rows="2" maxlength="300" placeholder="Días y horas de atención"></textarea></label>
+                  </section>
+                </div>
+              </fieldset>
               <label class="span-two">Enlace público permanente<input name="slug" readonly placeholder="Se asigna al guardar el portafolio"></label>
             </div>
           </section>
