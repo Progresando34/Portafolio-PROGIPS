@@ -63,8 +63,9 @@ function parsePrice(value) {
   const raw = String(value ?? "").trim();
   if (!raw || /^N\/?A$/i.test(raw)) return null;
   const currencyless = raw.replace(/\bCOP\b/gi, "");
-  if (/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/.test(currencyless)) return null;
-  let numeric = currencyless.replace(/[^\d,.-]/g, "");
+  const matches = currencyless.match(/\d(?:[\d.,]*\d)?/g) || [];
+  if (matches.length !== 1) return null;
+  let numeric = matches[0];
   const dot = numeric.lastIndexOf(".");
   const comma = numeric.lastIndexOf(",");
   let decimalSeparator = "";
@@ -84,12 +85,13 @@ function formatCurrency(value) {
 
 function displayPrice(value) {
   const numeric = parsePrice(value);
-  return numeric === null ? formatPrice(value) : formatCurrency(numeric);
+  const hasDescription = /[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/.test(String(value ?? "").replace(/\bCOP\b/gi, ""));
+  return numeric === null || hasDescription ? formatPrice(value) : formatCurrency(numeric);
 }
 
 function isTextTariff(value) {
   const raw = String(value ?? "").trim();
-  return Boolean(raw && !/^N\/?A$/i.test(raw) && parsePrice(raw) === null);
+  return Boolean(raw && !/^N\/?A$/i.test(raw) && !/\d/.test(raw));
 }
 
 function renderSitePriceCell(site, sitePrices, itemId, itemName, parentName = "", contactMessage = "", portfolioName = "", year = "") {
@@ -298,6 +300,36 @@ function renderPortfolio(root, data) {
   searchNavigation.innerHTML = '<button id="public-search-prev" class="public-search-arrow" type="button" data-search-step="-1" aria-label="Resultado anterior" title="Resultado anterior" disabled>↑</button><span id="public-search-position" class="public-search-position" aria-live="polite">0 / 0</span><button id="public-search-next" class="public-search-arrow" type="button" data-search-step="1" aria-label="Resultado siguiente" title="Resultado siguiente" disabled>↓</button>';
   searchBox.append(searchIconButton, searchInputLabel, $("#public-search"), $("#public-result-count"), searchNavigation);
   searchLabel.replaceWith(searchBox);
+  $(".public-topbar").insertBefore(searchBox, $(".public-topbar").querySelector(".brand"));
+  searchIconButton.setAttribute("aria-label", "Buscar servicios y exámenes");
+  searchIconButton.setAttribute("title", "Buscar servicios y exámenes");
+  searchIconButton.setAttribute("aria-expanded", "false");
+  searchIconButton.addEventListener("click", () => {
+    if (window.matchMedia("(max-width: 620px)").matches) {
+      const expanded = searchBox.classList.toggle("is-expanded");
+      searchIconButton.setAttribute("aria-expanded", String(expanded));
+      if (expanded) $("#public-search").focus();
+      else {
+        $("#public-search").value = "";
+        $("#public-search").dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      return;
+    }
+    $("#public-search").focus();
+  });
+  searchBox.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !searchBox.classList.contains("is-expanded")) return;
+    event.preventDefault();
+    searchBox.classList.remove("is-expanded");
+    searchIconButton.setAttribute("aria-expanded", "false");
+    $("#public-search").value = "";
+    $("#public-search").dispatchEvent(new Event("input", { bubbles: true }));
+    searchIconButton.focus();
+  });
+  searchNavigation.addEventListener("click", (event) => {
+    const step = event.target.closest("[data-search-step]");
+    if (step) void navigateSearchResult(Number(step.dataset.searchStep));
+  });
   $$("[data-public-info-popover]", root).forEach((popover) => {
     const trigger = $$("[data-info-trigger]", root).find((button) => button.dataset.infoTrigger === popover.id);
     const closeButton = $$("[data-info-close]", popover)[0];
@@ -367,31 +399,19 @@ function setCalculatorOpen(open) {
   panel.addEventListener("animationend", finishClose);
 }
 
-function getPublicSections() {
-  return $$("#public-sections > [data-public-section]");
-}
-
-function syncPublicSectionState() {
-  document.body.classList.toggle(
-    "has-open-public-section",
-    getPublicSections().some((section) => section.open && !section.hidden)
-  );
-}
-
 function togglePublicSection(section) {
   if (sectionTransitioning) return;
   sectionTransitioning = true;
   updateSearchNavigationControls();
   try {
     if (!section.open) {
-      getPublicSections().forEach((other) => {
+      $$("#public-sections > [data-public-section]").forEach((other) => {
         if (other !== section && other.open) other.open = false;
       });
     }
     section.open = !section.open;
   } finally {
     sectionTransitioning = false;
-    syncPublicSectionState();
     updateSearchNavigationControls();
   }
 }
@@ -591,7 +611,7 @@ async function navigateSearchResult(step) {
   }
 }
 
-root.addEventListener("input", (event) => {
+document.addEventListener("input", (event) => {
   if (event.target.id !== "public-search") return;
   const searchInput = event.target;
   if (searchFrame) cancelAnimationFrame(searchFrame);
@@ -616,7 +636,6 @@ root.addEventListener("input", (event) => {
       if (term && sectionMatches) section.open = true;
       visibleCount += sectionMatches;
     });
-    syncPublicSectionState();
     searchResults = matches;
     $("#public-result-count").textContent = `${visibleCount} ${visibleCount === 1 ? "resultado" : "resultados"}`;
     $("#public-no-results").classList.toggle("hidden", !term || visibleCount > 0);
@@ -647,6 +666,7 @@ root.addEventListener("click", (event) => {
   }
   const sectionSummary = event.target.closest(".public-section-title");
   if (sectionSummary) {
+    if (event.target.closest(".public-search")) return;
     event.preventDefault();
     void togglePublicSection(sectionSummary.parentElement);
     return;
