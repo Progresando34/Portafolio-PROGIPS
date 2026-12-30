@@ -108,12 +108,12 @@ function renderSitePriceCell(site, sitePrices, itemId, itemName, parentName = ""
     .filter(([, value]) => value !== "" && value !== null && value !== undefined)
     .map(([column, value]) => {
       const needsInquiry = false;
-      const message = `Hola, quisiera consultar la tarifa del servicio "${itemName}"${parentName ? ` (adicional de ${parentName})` : ""}, sede ${site}, del portafolio "${portfolioName}"${year ? ` con vigencia ${year}` : ""}. La tarifa aparece como "${String(value).trim()}".`;
+      const message = `Hola, quisiera consultar la tarifa del servicio o examen "${itemName}"${parentName ? `, relacionado con ${parentName}` : ""}, sede ${site}, del portafolio "${portfolioName}"${year ? ` con vigencia ${year}` : ""}. La tarifa aparece como "${String(value).trim()}".`;
       const inquiryLink = needsInquiry
         ? `<a class="public-whatsapp-link" href="https://wa.me/${whatsappDigits}?text=${encodeURIComponent(message)}" target="_blank" rel="noopener noreferrer" aria-label="Consultar por WhatsApp la tarifa de ${safe(itemName)} para ${safe(site)}" title="Consultar esta tarifa por WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884"/></svg></a>`
         : "";
       const inquiryButton = hasContactMessage && isTextTariff(value)
-        ? `<button class="public-contact-trigger" type="button" data-contact-message-trigger aria-label="Ver mensaje para consultar la tarifa de ${safe(itemName)}${parentName ? `, adicional de ${safe(parentName)}` : ""} en ${safe(site)}" title="Ver mensaje de consulta"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></button>`
+        ? `<button class="public-contact-trigger" type="button" data-contact-message-trigger aria-label="Ver mensaje para consultar la tarifa de ${safe(itemName)}${parentName ? `, relacionado con ${safe(parentName)}` : ""} en ${safe(site)}" title="Ver mensaje de consulta"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></button>`
         : "";
       return `<div class="public-price"><span>${safe(column)}</span><div class="public-price-value"><strong>${safe(displayPrice(value))}</strong>${inquiryButton}</div></div>`;
     })
@@ -199,7 +199,12 @@ function renderPortfolio(root, data) {
     const items = (section.items || []).map((item, itemIndex) => {
       const calcId = `service-${section.id || index}-${item.id || itemIndex}`;
       const itemSitePrices = resolveSitePrices(item.sitePrices, item.prices, data.site);
-      const prices = PORTFOLIO_SITES.map((site) => renderSitePriceCell(
+      const hasSubServices = Boolean(item.subServices?.length);
+      const hasOwnPrices = PORTFOLIO_SITES.some((site) =>
+        Object.values(itemSitePrices[site] || {}).some((value) => String(value ?? "").trim() !== "")
+      );
+      const isSubServiceGroup = hasSubServices && !hasOwnPrices;
+      const prices = isSubServiceGroup ? "" : PORTFOLIO_SITES.map((site) => renderSitePriceCell(
         site, itemSitePrices, calcId, item.name || "Servicio", "", data.contactMessage
       )).join("");
       const components = item.components?.length ? item.components : (item.list || []).map((name) => ({ name }));
@@ -218,11 +223,11 @@ function renderPortfolio(root, data) {
           site,
           subServiceSitePrices,
           subServiceId,
-          subService.name || "Adicional",
+          subService.name || "Servicio o examen",
           item.name || "Servicio",
           data.contactMessage
         )).join("");
-        return `<article class="public-related-service" role="row"><div class="public-related-service-name" role="cell"><span class="public-additional-label">Adicional</span><strong>${safe(subService.name || "Adicional")}</strong>${subService.description ? `<p>${safe(subService.description)}</p>` : ""}</div>${subServicePrices}</article>`;
+        return `<article class="public-related-service" role="row"><div class="public-related-service-name" role="cell"><span class="public-additional-label">Servicio / examen</span><strong>${safe(subService.name || "Servicio o examen")}</strong>${subService.description ? `<p>${safe(subService.description)}</p>` : ""}</div>${subServicePrices}</article>`;
       }).join("");
       const detailContent = `${item.description ? `<p>${safe(item.description)}</p>` : ""}${item.schedule ? `<p><strong>Horario:</strong> ${safe(item.schedule)}</p>` : ""}`;
       const infoId = `public-info-${section.id || index}-${item.id || itemIndex}`;
@@ -230,9 +235,9 @@ function renderPortfolio(root, data) {
       const details = `<div id="${safe(infoId)}" class="public-info-popover" popover="auto" data-public-info-popover><header><strong>Indicaciones</strong><button type="button" class="public-info-close" data-info-close="${safe(infoId)}" aria-label="Cerrar indicaciones">×</button></header><div>${detailContent || "<p>No hay indicaciones registradas.</p>"}</div></div>`;
       const serviceName = `${safe(item.name)}${components.length || subServices ? ":" : ""}`;
       const relatedContent = subServices
-        ? `<section class="public-related-services" role="cell" aria-label="Adicionales de ${safe(item.name)}"><header><strong>Adicionales de ${safe(item.name)}</strong><small>Tarifas independientes; agrega cada sede por separado.</small></header><div class="public-related-table" role="table"><div class="public-related-table-header" role="row"><span role="columnheader">Adicional</span><span role="columnheader">Cúcuta</span><span role="columnheader">Ocaña</span></div><div role="rowgroup">${subServices}</div></div></section>`
+        ? `<section class="public-related-services" role="cell" aria-label="Servicios y exámenes relacionados con ${safe(item.name)}"><header><strong>Servicios y exámenes de ${safe(item.name)}</strong><small>Tarifas independientes; agrega cada sede por separado.</small></header><div class="public-related-table" role="table"><div class="public-related-table-header" role="row"><span role="columnheader">Servicio / examen</span><span role="columnheader">Cúcuta</span><span role="columnheader">Ocaña</span></div><div role="rowgroup">${subServices}</div></div></section>`
         : "";
-      const serviceRow = `<article class="public-item" role="row"><div class="public-item-main" role="cell"><div class="public-item-title"><h3>${serviceName}</h3>${infoButton}</div>${list}${details}</div>${prices}${relatedContent}</article>`;
+      const serviceRow = `<article class="public-item${isSubServiceGroup ? " public-item-group" : ""}" role="row"><div class="public-item-main" role="cell"><div class="public-item-title"><h3>${serviceName}</h3>${infoButton}</div>${list}${details}</div>${prices}${relatedContent}</article>`;
       return serviceRow;
     }).join("");
     const itemCount = section.items?.length || 0;
@@ -422,7 +427,7 @@ function renderCalculator() {
       const price = parsePrice(item?.prices?.[column]);
       const subtotal = price === null ? "Pendiente" : formatCurrency(price * quantity);
       const canAdd = price !== null;
-      return `<li class="calc-line${item?.isAdditional ? " calc-line-additional" : ""}" data-calc-line><div class="calc-line-copy"><strong>${safe(item?.name || "Servicio")}</strong><small>${item?.isAdditional ? `Adicional de ${safe(item.parentName)} · ` : ""}${safe(item?.site)} · ${quantity} ${quantity === 1 ? "unidad" : "unidades"}</small></div><div class="calc-line-actions"><div class="calc-quantity"><button type="button" data-calc-step="-1" data-calc-id="${safe(id)}" aria-label="Quitar una unidad">−</button><span>${quantity}</span><button type="button" data-calc-step="1" data-calc-id="${safe(id)}" aria-label="Agregar una unidad"${canAdd ? "" : " disabled"}>+</button></div><button class="calc-remove" type="button" data-calc-remove="${safe(id)}" aria-label="Quitar ${safe(item?.name || "servicio")} completo" title="Quitar elemento">×</button></div><div class="calc-line-site-totals"><span><small>${safe(item?.site)}</small><strong>${subtotal}</strong></span></div></li>`;
+      return `<li class="calc-line${item?.isAdditional ? " calc-line-additional" : ""}" data-calc-line><div class="calc-line-copy"><strong>${safe(item?.name || "Servicio")}</strong><small>${item?.isAdditional ? `Servicio o examen de ${safe(item.parentName)} · ` : ""}${safe(item?.site)} · ${quantity} ${quantity === 1 ? "unidad" : "unidades"}</small></div><div class="calc-line-actions"><div class="calc-quantity"><button type="button" data-calc-step="-1" data-calc-id="${safe(id)}" aria-label="Quitar una unidad">−</button><span>${quantity}</span><button type="button" data-calc-step="1" data-calc-id="${safe(id)}" aria-label="Agregar una unidad"${canAdd ? "" : " disabled"}>+</button></div><button class="calc-remove" type="button" data-calc-remove="${safe(id)}" aria-label="Quitar ${safe(item?.name || "servicio")} completo" title="Quitar elemento">×</button></div><div class="calc-line-site-totals"><span><small>${safe(item?.site)}</small><strong>${subtotal}</strong></span></div></li>`;
     }).join("")
     : '<li class="calc-empty">Agrega servicios desde el portafolio y aquí verás tu estimado.</li>';
   $$("#public-sections [data-calc-add]").forEach((button) => {

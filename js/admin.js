@@ -584,7 +584,7 @@ function renderItemView(item) {
       }).filter(Boolean);
       return `<span><strong>${safe(site)}</strong>${values.length ? values.join(" · ") : "Sin precio registrado"}</span>`;
     }).join("");
-    return `<article class="item-view-additional"><div><span class="item-view-level">ADICIONAL ${index + 1} · SE COBRA APARTE</span><h4>${safe(subservice.name || "Sin nombre")}</h4>${subservice.description ? `<p>${safe(subservice.description)}</p>` : ""}</div><div class="item-view-additional-prices">${prices}</div></article>`;
+    return `<article class="item-view-additional"><div><span class="item-view-level">SERVICIO / EXAMEN ${index + 1} · TARIFA PROPIA</span><h4>${safe(subservice.name || "Sin nombre")}</h4>${subservice.description ? `<p>${safe(subservice.description)}</p>` : ""}</div><div class="item-view-additional-prices">${prices}</div></article>`;
   }).join("");
   const schedule = item.schedule
     ? `<section class="item-view-block item-view-schedule-block"><h3>Horario e indicaciones</h3><p>${iconSvg("clock")} ${safe(item.schedule)}</p></section>`
@@ -593,7 +593,7 @@ function renderItemView(item) {
     ? `<section class="item-view-block item-view-components"><h3>Componentes incluidos <span>${components.length}</span></h3><p class="item-view-help">Estos componentes forman parte del elemento principal.</p><div class="item-view-component-list">${componentPanels}</div></section>`
     : "";
   const additionalBlock = additionalPanels
-    ? `<section class="item-view-block item-view-additionals"><h3>Adicionales <span>${item.subServices.length}</span></h3><p class="item-view-help">No están incluidos en el elemento principal; cada uno se cobra por separado.</p><div class="item-view-additional-list">${additionalPanels}</div></section>`
+    ? `<section class="item-view-block item-view-additionals"><h3>Servicios y exámenes <span>${item.subServices.length}</span></h3><p class="item-view-help">Cada registro cuenta con su propia tarifa por sede.</p><div class="item-view-additional-list">${additionalPanels}</div></section>`
     : "";
   return `<section class="item-view-block item-view-description"><h3>Descripción</h3><p>${item.description ? safe(item.description) : "Sin descripción registrada."}</p></section><section class="item-view-block item-view-rates"><h3>Tarifas por sede</h3><p class="item-view-help">Los campos vacíos aparecen como pendientes; N/A se conserva como valor.</p><div class="item-view-sites">${sitePanels}</div></section>${schedule}${componentBlock}${additionalBlock}`;
 }
@@ -982,7 +982,7 @@ function renderSubServices() {
     const row = $(".subservice-row", fragment);
     row.dataset.subserviceIndex = index;
     row.open = subserviceOpenIndex === index;
-    $(".subservice-row-title", row).textContent = subService.name || `Adicional ${index + 1}`;
+    $(".subservice-row-title", row).textContent = subService.name || `Servicio o examen ${index + 1}`;
     $("[data-subservice-ipc]", row).checked = subService.applyIPC !== false;
     $$("[data-subservice-field]", row).forEach((input) => {
       input.value = subService[input.dataset.subserviceField] || "";
@@ -1033,7 +1033,7 @@ $("#subservices-list").addEventListener("input", (event) => {
   if (input.hasAttribute("data-subservice-field")) {
     subService[input.dataset.subserviceField] = input.value;
     if (input.dataset.subserviceField === "name") {
-      $(".subservice-row-title", row).textContent = input.value.trim() || `Adicional ${Number(row.dataset.subserviceIndex) + 1}`;
+      $(".subservice-row-title", row).textContent = input.value.trim() || `Servicio o examen ${Number(row.dataset.subserviceIndex) + 1}`;
     }
     return;
   }
@@ -1113,7 +1113,7 @@ itemForm.addEventListener("submit", (event) => {
     }))
     : [];
   if ($("#item-has-subservices").checked && (!subServices.length || subServices.some((subService) => !subService.name))) {
-    showMessage($("#app-message"), "Completa el nombre de cada servicio o examen adicional, o desactiva la opción.", true);
+    showMessage($("#app-message"), "Completa el nombre de cada servicio o examen relacionado, o desactiva la opción.", true);
     return;
   }
   const sitePrices = Object.fromEntries(PORTFOLIO_SITES.map((site) => [site, {}]));
@@ -1338,7 +1338,7 @@ function snapshotChangeSummary(previous, current) {
       const itemFields = ["name", "description", "schedule", "components", "subServices", "list", "listStyle", "prices", "sitePrices", "applyIPC", "extra"];
       const changedItemFields = itemFields.filter((fieldName) => !sameSnapshotValue(oldItem[fieldName], item[fieldName]));
       if (changedItemFields.length) addChange(`Elemento actualizado: ${item.name || oldItem.name || "Sin nombre"} (${changedItemFields.map((name) => ({
-        name: "nombre", description: "descripción", schedule: "horario", components: "componentes", subServices: "adicionales",
+        name: "nombre", description: "descripción", schedule: "horario", components: "componentes", subServices: "servicios y exámenes relacionados",
         list: "listado", listStyle: "formato del listado", prices: "tarifas", applyIPC: "ajuste IPC", extra: "campos adicionales"
       }[name])).join(", ")}).`);
     }

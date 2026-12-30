@@ -2091,6 +2091,7 @@ dialog#item-view-dialog{width:min(760px,calc(100vw - 28px))}
   background:#fff;
   box-shadow:none;
 }
+.public-price-table-body>.public-item.public-item-group{grid-template-columns:minmax(0,1fr);align-items:start}
 .public-price-table-body>.public-item:nth-child(even){background:#fbfdf9}
 .public-price-table-body>.public-item:before{display:none}
 .public-item-main{min-width:0}

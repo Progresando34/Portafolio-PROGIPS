@@ -194,7 +194,7 @@
           <section id="editor-panel-content" class="editor-panel hidden" role="tabpanel" aria-labelledby="editor-tab-content" data-editor-panel="content">
             <div class="panel-intro"><div><span class="eyebrow">PASO 02 · ORGANIZA TU PORTAFOLIO</span><h2>Secciones y servicios</h2><p class="muted">Agrupa el contenido en secciones. Abre solo la sección que vas a editar.</p></div><button id="add-section" class="button button-secondary" type="button"><span>＋</span> Nueva sección</button></div>
             <div class="content-tools">
-              <label class="content-search"><span class="sr-only">Buscar en el contenido</span><input id="content-search" type="search" placeholder="Buscar sección, servicio, componente o adicional"></label>
+              <label class="content-search"><span class="sr-only">Buscar en el contenido</span><input id="content-search" type="search" placeholder="Buscar sección, servicio, componente o examen relacionado"></label>
               <span id="content-search-status" class="muted" aria-live="polite"></span>
             </div>
             <div id="sections-container" class="sections-container"></div>
@@ -250,7 +250,7 @@
         <button id="item-tab-info" class="item-editor-tab active" type="button" role="tab" data-item-tab="info" aria-controls="item-panel-info" aria-selected="true"><span>01</span> Información</button>
         <button id="item-tab-prices" class="item-editor-tab" type="button" role="tab" data-item-tab="prices" aria-controls="item-panel-prices" aria-selected="false" tabindex="-1"><span>02</span> Tarifas e IPC</button>
         <button id="item-tab-components" class="item-editor-tab" type="button" role="tab" data-item-tab="components" aria-controls="item-panel-components" aria-selected="false" tabindex="-1"><span>03</span> Componentes</button>
-        <button id="item-tab-subservices" class="item-editor-tab" type="button" role="tab" data-item-tab="subservices" aria-controls="item-panel-subservices" aria-selected="false" tabindex="-1"><span>04</span> Adicionales</button>
+        <button id="item-tab-subservices" class="item-editor-tab" type="button" role="tab" data-item-tab="subservices" aria-controls="item-panel-subservices" aria-selected="false" tabindex="-1"><span>04</span> Servicios y exámenes</button>
       </div>
       <div class="item-editor-panels">
         <section id="item-panel-info" class="item-editor-panel" role="tabpanel" aria-labelledby="item-tab-info" data-item-panel="info">
@@ -278,11 +278,11 @@
           </div>
         </section>
         <section id="item-panel-subservices" class="item-editor-panel hidden" role="tabpanel" aria-labelledby="item-tab-subservices" data-item-panel="subservices">
-          <div class="item-panel-intro"><strong>Adicionales opcionales</strong><p>Son servicios o exámenes relacionados, pero no están incluidos en el elemento principal y se cobran aparte.</p></div>
-          <label class="toggle-row item-feature-toggle"><input id="item-has-subservices" name="hasSubServices" type="checkbox"><span><strong>Este elemento ofrece adicionales</strong><small>Activa esta opción para registrar tarifas independientes de los adicionales.</small></span></label>
+          <div class="item-panel-intro"><strong>Servicios y exámenes relacionados</strong><p>Organiza servicios o exámenes asociados a este elemento. Cada registro puede tener tarifas propias por sede.</p></div>
+          <label class="toggle-row item-feature-toggle"><input id="item-has-subservices" name="hasSubServices" type="checkbox"><span><strong>Este elemento agrupa servicios o exámenes</strong><small>Activa esta opción para registrar tarifas independientes por cada servicio o examen.</small></span></label>
           <div id="subservices-panel" class="subservices-panel hidden">
             <div id="subservices-list" class="subservices-list"></div>
-            <button id="add-subservice" class="button button-secondary" type="button">＋ Añadir servicio o examen adicional</button>
+            <button id="add-subservice" class="button button-secondary" type="button">＋ Añadir servicio o examen</button>
           </div>
         </section>
       </div>
@@ -330,9 +330,9 @@
   </template>
   <template id="subservice-row-template">
     <details class="subservice-row">
-      <summary class="subservice-summary"><span><strong class="subservice-row-title">Adicional</strong><small class="subservice-summary-meta">Tarifas por sede y configuración IPC</small></span><span class="component-chevron" aria-hidden="true">⌄</span></summary>
+      <summary class="subservice-summary"><span><strong class="subservice-row-title">Servicio o examen</strong><small class="subservice-summary-meta">Tarifas por sede y configuración IPC</small></span><span class="component-chevron" aria-hidden="true">⌄</span></summary>
       <div class="subservice-row-content">
-        <div class="subservice-row-actions"><label class="subservice-ipc-toggle"><input type="checkbox" data-subservice-ipc checked> Incluir en IPC</label><button class="text-button danger" type="button" data-remove-subservice>Eliminar adicional</button></div>
+        <div class="subservice-row-actions"><label class="subservice-ipc-toggle"><input type="checkbox" data-subservice-ipc checked> Incluir en IPC</label><button class="text-button danger" type="button" data-remove-subservice>Eliminar servicio o examen</button></div>
         <div class="subservice-fields">
           <label>Nombre<input data-subservice-field="name" maxlength="160" placeholder="Ej. Test psicológico"></label>
           <label class="span-two">Descripción<textarea data-subservice-field="description" rows="2" placeholder="Detalle opcional"></textarea></label>
